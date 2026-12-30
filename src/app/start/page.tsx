@@ -3,9 +3,9 @@ import { Suspense } from "react";
 import { AllViewPage, AllViewSkeleton } from "@/components/AllViewPage";
 
 export const metadata: Metadata = {
-  title: "Before Your First $20 — TinyScope Start Lab",
+  title: "Learn Tiny in 60 Seconds — TinyScope",
   description:
-    "Interactive Tiny Exchange starter lab: test daily profit targets with a 30-day Monte Carlo simulator, try a live $0-risk orderbook trade, and explore Tiny's exact fee curve.",
+    "Plain-English interactive guide to Tiny Exchange: see how shares pay out, check if your daily goal is realistic, try a risk-free practice trade with live prices, and avoid the 3 mistakes that wipe out new accounts.",
 };
 
 export default function StartPage() {
