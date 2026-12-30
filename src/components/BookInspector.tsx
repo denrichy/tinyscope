@@ -89,7 +89,7 @@ export function BookInspector({ market, onClose }: BookInspectorProps) {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <aside className="ts-drawer">
+      <aside className="ts-drawer" data-lenis-prevent>
         <div className="ts-drawer-handle-wrap" aria-hidden="true">
           <div className="ts-drawer-handle" />
         </div>
@@ -135,7 +135,7 @@ export function BookInspector({ market, onClose }: BookInspectorProps) {
           </button>
         </div>
 
-        <div className="ts-drawer-scroll">
+        <div className="ts-drawer-scroll" data-lenis-prevent>
           <div className="ts-meta-strip">
             <div className="ts-meta-box">
               <span className="ts-meta-k">On-Chain OI</span>

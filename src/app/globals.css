@@ -148,6 +148,27 @@ body {
   transition: background-color 0.2s ease, color 0.2s ease;
 }
 
+html:not(.lenis) {
+  scroll-behavior: smooth;
+}
+
+html.lenis,
+html.lenis body {
+  height: auto;
+}
+
+.lenis.lenis-smooth {
+  scroll-behavior: auto !important;
+}
+
+.lenis.lenis-smooth [data-lenis-prevent] {
+  overscroll-behavior: contain;
+}
+
+.lenis.lenis-stopped {
+  overflow: hidden;
+}
+
 a {
   color: inherit;
   text-decoration: none;
@@ -337,100 +358,30 @@ select {
   gap: 20px;
 }
 
-/* Editorial Hero Row with Refresh Pill on the Right */
-.ts-hero {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
+/* ==========================================================================
+   Load Cascade, Tab Transitions & Scroll-Triggered Reveal Animations
+   ========================================================================== */
+
+@keyframes ts-rise-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
 }
 
-.ts-hero-copy {
-  min-width: 0;
-}
-
-.ts-hero-title {
-  margin: 0;
-  font-size: 32px;
-  font-weight: 700;
-  letter-spacing: -0.035em;
-  line-height: 1.06;
-  color: var(--ink);
-}
-
-.ts-hero-sub {
-  margin: 6px 0 0;
-  font-size: 14px;
-  color: var(--ink-secondary);
-}
-
-.ts-hero-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-  padding-top: 2px;
-}
-
-.ts-refresh-pill {
-  height: 36px;
-  padding: 0 15px;
-  border: none;
-  border-radius: var(--radius-pill);
-  background: var(--pill-cta-bg);
-  color: var(--pill-cta-ink);
-  font-size: 12.5px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  box-shadow: var(--pill-cta-shadow);
-  transition: transform 0.12s ease, opacity 0.15s ease, background 0.15s ease;
-  white-space: nowrap;
-}
-
-.ts-refresh-pill:hover:not(:disabled) {
-  background: var(--pill-cta-bg-hover);
-  transform: translateY(-0.5px);
-}
-
-.ts-refresh-pill:active:not(:disabled) {
-  transform: translateY(0.5px);
-}
-
-.ts-refresh-pill:disabled {
-  opacity: 0.65;
-  cursor: wait;
-}
-
-.ts-auto-pill {
-  height: 36px;
-  padding: 0 12px;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--ink-secondary);
-  font-size: 11.5px;
-  font-weight: 500;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  white-space: nowrap;
-  transition: border-color 0.14s ease, color 0.14s ease, background-color 0.14s ease;
-}
-
-.ts-auto-pill:hover {
-  border-color: var(--border-strong);
-  color: var(--ink);
-}
-
-.ts-auto-pill-on {
-  color: var(--ink);
-  border-color: var(--border-strong);
+@keyframes ts-hero-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.992);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
 }
 
 @keyframes ts-spin {
@@ -441,6 +392,53 @@ select {
 
 .ts-spinning {
   animation: ts-spin 0.8s linear infinite;
+}
+
+.ts-mount-hero {
+  animation: ts-hero-in 0.62s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ts-mount-reveal {
+  animation: ts-rise-in 0.56s cubic-bezier(0.22, 1, 0.36, 1) var(--enter-delay, 0ms) both;
+}
+
+.ts-tab-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  animation: ts-rise-in 0.44s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ts-scroll-reveal {
+  min-width: 0;
+  opacity: 0;
+  transform: translate3d(0, 18px, 0);
+  transition:
+    opacity 0.58s cubic-bezier(0.22, 1, 0.36, 1) var(--reveal-delay, 0ms),
+    transform 0.64s cubic-bezier(0.22, 1, 0.36, 1) var(--reveal-delay, 0ms);
+  will-change: transform, opacity;
+}
+
+.ts-scroll-reveal[data-revealed="true"] {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  will-change: auto;
+}
+
+[data-row-reveal] {
+  opacity: 0;
+  transform: translate3d(0, 12px, 0);
+  transition:
+    opacity 0.48s cubic-bezier(0.22, 1, 0.36, 1) var(--row-delay, 0ms),
+    transform 0.52s cubic-bezier(0.22, 1, 0.36, 1) var(--row-delay, 0ms),
+    background-color 0.14s ease;
+  will-change: transform, opacity;
+}
+
+[data-row-reveal][data-revealed="true"] {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  will-change: auto;
 }
 
 /* ==========================================================================
@@ -506,8 +504,13 @@ select {
   left: 0;
   right: 0;
   top: 0;
-  height: 92px;
-  background: linear-gradient(to bottom, rgba(4, 4, 7, 0.62) 0%, rgba(4, 4, 7, 0) 100%);
+  height: 104px;
+  background: linear-gradient(
+    to bottom,
+    rgba(4, 4, 7, 0.74) 0%,
+    rgba(4, 4, 7, 0.34) 55%,
+    rgba(4, 4, 7, 0) 100%
+  );
   pointer-events: none;
   z-index: 2;
 }
@@ -553,12 +556,13 @@ select {
 }
 
 .ts-media-eyebrow {
+  text-align: left;
   font-size: 10.5px;
   font-weight: 600;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.09em;
   text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.78);
-  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.6);
+  color: rgba(255, 255, 255, 0.9);
+  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.78);
 }
 
 .ts-media-actions {
@@ -1805,6 +1809,75 @@ select {
 }
 
 /* ==========================================================================
+   Centered Table Pagination ("See more" / "Show less")
+   ========================================================================== */
+
+.ts-table-more-bar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 20px 20px 24px;
+  border-top: 1px solid var(--border-subtle);
+  text-align: center;
+}
+
+.ts-table-more-meta {
+  font-size: 11.5px;
+  color: var(--ink-muted);
+  letter-spacing: 0.01em;
+}
+
+.ts-see-more-btn {
+  height: 38px;
+  padding: 0 20px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 6px 18px -10px rgba(0, 0, 0, 0.14);
+  transition:
+    transform 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.16s ease,
+    border-color 0.16s ease,
+    box-shadow 0.16s ease;
+}
+
+.ts-see-more-btn:hover {
+  background: var(--surface-subtle);
+  border-color: var(--ink);
+  transform: translateY(-1px);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06), 0 10px 24px -12px rgba(0, 0, 0, 0.18);
+}
+
+.ts-see-more-btn:active {
+  transform: translateY(0.5px);
+}
+
+.ts-see-more-count {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ink-muted);
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-subtle);
+}
+
+.ts-see-more-btn:hover .ts-see-more-count {
+  background: var(--surface-hover);
+  color: var(--ink-secondary);
+}
+
+/* ==========================================================================
    Responsive Breakpoints (Tablet & iPhone Mobile)
    ========================================================================== */
 
@@ -1839,29 +1912,6 @@ select {
 
   .ts-main {
     padding: 20px 0 108px;
-  }
-
-  .ts-hero {
-    flex-wrap: nowrap;
-    align-items: center;
-  }
-
-  .ts-hero-title {
-    font-size: 23px;
-  }
-
-  .ts-hero-sub {
-    font-size: 12.5px;
-  }
-
-  .ts-auto-pill {
-    display: none;
-  }
-
-  .ts-refresh-pill {
-    height: 34px;
-    padding: 0 12px;
-    font-size: 12px;
   }
 
   /* Tall merged halftone hero card on mobile */
@@ -1999,5 +2049,20 @@ select {
 
   .ts-drawer-scroll {
     padding: 16px 18px max(24px, env(safe-area-inset-bottom));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ts-mount-hero,
+  .ts-mount-reveal,
+  .ts-tab-stage {
+    animation: none !important;
+  }
+
+  .ts-scroll-reveal,
+  [data-row-reveal] {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
   }
 }

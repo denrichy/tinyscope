@@ -1,9 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { CSSProperties } from "react";
 import type { MarketCategory, MarketRow, TinyScopeSnapshot } from "@/lib/types";
 import { BookInspector } from "./BookInspector";
 import { HalftoneHeroCard } from "./HalftoneHeroCard";
+import { ScrollReveal, useRowScrollReveal } from "./Reveal";
+import { SmoothScroll, smoothScrollToTop } from "./SmoothScroll";
 import {
   fmtCents,
   fmtCentsFromPpm,
@@ -23,6 +26,9 @@ type SortKey = "oi" | "depth" | "spread-asc" | "spread-desc" | "closing";
 type SettlementFilter = "all" | "crypto" | "oil" | "sports" | "ties";
 type ThemeMode = "light" | "dark";
 
+const MARKET_PAGE_SIZE = 15;
+const SETTLEMENT_PAGE_SIZE = 15;
+
 const HERO_COPY: Record<
   ActiveTab,
   { title: string; subtitle: string; eyebrow: string }
@@ -30,17 +36,17 @@ const HERO_COPY: Record<
   liquidity: {
     title: "Live market liquidity.",
     subtitle: "Real-time orderbooks, spreads, and fee-adjusted impact across Tiny Exchange.",
-    eyebrow: "TINYSCOPE · PUBLIC MICROSTRUCTURE",
+    eyebrow: "PUBLIC MICROSTRUCTURE",
   },
   settlements: {
     title: "Verified oracle settlements.",
     subtitle: "Every recent outcome recomputed from raw oracle prices and official final scores.",
-    eyebrow: "TINYSCOPE · ORACLE VERIFICATION",
+    eyebrow: "ORACLE VERIFICATION",
   },
   onchain: {
     title: "On-chain proof of reserves.",
     subtitle: "Atomic Monad Mainnet CollateralVault reconciliation via Multicall3.",
-    eyebrow: "TINYSCOPE · MONAD MAINNET (CHAIN 143)",
+    eyebrow: "MONAD MAINNET (CHAIN 143)",
   },
 };
 
@@ -51,14 +57,19 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
   const [search, setSearch] = useState("");
   const [quotedOnly, setQuotedOnly] = useState(false);
   const [sortBy, setSortBy] = useState<SortKey>("oi");
+  const [visibleMarketsCount, setVisibleMarketsCount] = useState(MARKET_PAGE_SIZE);
   const [selectedMarketId, setSelectedMarketId] = useState<string | null>(null);
   const [settlementFilter, setSettlementFilter] = useState<SettlementFilter>("all");
+  const [visibleSettlementsCount, setVisibleSettlementsCount] = useState(SETTLEMENT_PAGE_SIZE);
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshError, setRefreshError] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.parse(initialSnapshot.generatedAt));
   const [theme, setTheme] = useState<ThemeMode>("light");
   const [copiedAddr, setCopiedAddr] = useState<string | null>(null);
+
+  const marketsBodyRef = useRef<HTMLTableSectionElement | null>(null);
+  const settlementsBodyRef = useRef<HTMLTableSectionElement | null>(null);
 
   // Sync saved theme preference cleanly after hydration
   useEffect(() => {
@@ -220,6 +231,33 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
     });
   }, [snapshot.settlements, settlementFilter]);
 
+  const visibleMarkets = useMemo(
+    () => filteredMarkets.slice(0, visibleMarketsCount),
+    [filteredMarkets, visibleMarketsCount],
+  );
+
+  const remainingMarkets = Math.max(0, filteredMarkets.length - visibleMarkets.length);
+
+  const visibleSettlements = useMemo(
+    () => filteredSettlements.slice(0, visibleSettlementsCount),
+    [filteredSettlements, visibleSettlementsCount],
+  );
+
+  const remainingSettlements = Math.max(0, filteredSettlements.length - visibleSettlements.length);
+
+  const visibleMarketsKey = useMemo(
+    () => `${activeTab}:${visibleMarkets.map((m) => m.onchainMarketId).join(",")}`,
+    [activeTab, visibleMarkets],
+  );
+
+  const visibleSettlementsKey = useMemo(
+    () => `${activeTab}:${visibleSettlements.map((s) => s.slug).join(",")}`,
+    [activeTab, visibleSettlements],
+  );
+
+  useRowScrollReveal(marketsBodyRef, visibleMarketsKey);
+  useRowScrollReveal(settlementsBodyRef, visibleSettlementsKey);
+
   const topOiMarkets = useMemo(() => {
     return [...snapshot.markets]
       .filter((m) => m.openInterestUsd > 0)
@@ -240,6 +278,7 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
 
   return (
     <div className="ts-shell">
+      <SmoothScroll paused={Boolean(selectedMarket)} />
       {/* Slim Sticky Top Bar — Pure Wordmark + Status + Aesthetic Sliding Theme Switch */}
       <header className="ts-topbar">
         <div className="ts-container ts-topbar-inner">
@@ -332,22 +371,27 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
       <main className="ts-main">
         <div className="ts-container ts-stack">
           {/* Merged Tall Halftone WebGL Hero Card (Title + Description + Refresh) */}
-          <HalftoneHeroCard
-            mood={activeTab}
-            eyebrow={hero.eyebrow}
-            title={hero.title}
-            description={hero.subtitle}
-            autoRefresh={autoRefresh}
-            refreshing={refreshing}
-            refreshError={refreshError}
-            updatedLabel={fmtRelTime(snapshot.generatedAt, nowMs)}
-            onToggleAuto={() => setAutoRefresh((v) => !v)}
-            onRefresh={() => void fetchLatest(true)}
-          />
+          <div className="ts-mount-hero">
+            <HalftoneHeroCard
+              mood={activeTab}
+              eyebrow={hero.eyebrow}
+              title={hero.title}
+              description={hero.subtitle}
+              autoRefresh={autoRefresh}
+              refreshing={refreshing}
+              refreshError={refreshError}
+              updatedLabel={fmtRelTime(snapshot.generatedAt, nowMs)}
+              onToggleAuto={() => setAutoRefresh((v) => !v)}
+              onRefresh={() => void fetchLatest(true)}
+            />
+          </div>
 
           {/* 4 Bento Metric Cards (4x1 Desktop, Compact 2x2 Mobile) */}
           <section className="ts-bento-grid" aria-label="Exchange summary">
-            <div className="ts-stat-card">
+            <div
+              className="ts-stat-card ts-mount-reveal"
+              style={{ "--enter-delay": "70ms" } as CSSProperties}
+            >
               <div className="ts-stat-top">
                 <span className="ts-stat-label">Book Depth</span>
                 <span className="ts-badge ts-badge-neutral mono">
@@ -360,7 +404,10 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
               <div className="ts-stat-sub">Two-sided resting depth</div>
             </div>
 
-            <div className="ts-stat-card">
+            <div
+              className="ts-stat-card ts-mount-reveal"
+              style={{ "--enter-delay": "125ms" } as CSSProperties}
+            >
               <div className="ts-stat-top">
                 <span className="ts-stat-label">Spread</span>
                 {tightestSpread !== null ? (
@@ -377,7 +424,10 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
               <div className="ts-stat-sub">Median · Crypto, Oil, Sports</div>
             </div>
 
-            <div className="ts-stat-card">
+            <div
+              className="ts-stat-card ts-mount-reveal"
+              style={{ "--enter-delay": "180ms" } as CSSProperties}
+            >
               <div className="ts-stat-top">
                 <span className="ts-stat-label">Oracle Finality</span>
                 <span className="ts-badge ts-badge-ok mono">
@@ -392,7 +442,10 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
               <div className="ts-stat-sub">Verified on-chain settle</div>
             </div>
 
-            <div className="ts-stat-card">
+            <div
+              className="ts-stat-card ts-mount-reveal"
+              style={{ "--enter-delay": "235ms" } as CSSProperties}
+            >
               <div className="ts-stat-top">
                 <span className="ts-stat-label">Vault Solvency</span>
                 <span
@@ -418,8 +471,11 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
 
           {/* VIEW 1: Markets & Liquidity (100% Full Width; Click Any Row Opens Distinct Drawer!) */}
           {activeTab === "liquidity" ? (
-            <>
-              <div className="ts-toolbar">
+            <div key="tab-liquidity" className="ts-tab-stage">
+              <div
+                className="ts-toolbar ts-mount-reveal"
+                style={{ "--enter-delay": "220ms" } as CSSProperties}
+              >
                 <div className="ts-toolbar-top">
                   <div className="ts-search-wrap">
                     <span className="ts-search-icon" aria-hidden="true">
@@ -437,7 +493,10 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
                       id="market-search-input"
                       type="search"
                       value={search}
-                      onChange={(e) => setSearch(e.target.value)}
+                      onChange={(e) => {
+                        setSearch(e.target.value);
+                        setVisibleMarketsCount(MARKET_PAGE_SIZE);
+                      }}
                       placeholder="Search ticker, team, or slug…"
                       className="ts-search-input"
                       aria-label="Filter markets"
@@ -449,7 +508,10 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
                       id="toggle-quoted-only"
                       type="button"
                       className={`ts-chip-toggle ${quotedOnly ? "ts-chip-toggle-active" : ""}`}
-                      onClick={() => setQuotedOnly((v) => !v)}
+                      onClick={() => {
+                        setQuotedOnly((v) => !v);
+                        setVisibleMarketsCount(MARKET_PAGE_SIZE);
+                      }}
                     >
                       {quotedOnly ? "Live books: ON" : "Live books only"}
                     </button>
@@ -457,7 +519,10 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
                     <select
                       id="market-sort-select"
                       value={sortBy}
-                      onChange={(e) => setSortBy(e.target.value as SortKey)}
+                      onChange={(e) => {
+                        setSortBy(e.target.value as SortKey);
+                        setVisibleMarketsCount(MARKET_PAGE_SIZE);
+                      }}
                       className="ts-select"
                       aria-label="Sort markets"
                     >
@@ -475,7 +540,10 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
                     id="cat-filter-all"
                     type="button"
                     className={`ts-cat-pill ${categoryFilter === "all" ? "ts-cat-pill-active" : ""}`}
-                    onClick={() => setCategoryFilter("all")}
+                    onClick={() => {
+                      setCategoryFilter("all");
+                      setVisibleMarketsCount(MARKET_PAGE_SIZE);
+                    }}
                   >
                     All
                     <span className="ts-cat-pill-meta mono">{snapshot.totals.openMarkets}</span>
@@ -489,9 +557,10 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
                       className={`ts-cat-pill ${
                         categoryFilter === r.category ? "ts-cat-pill-active" : ""
                       }`}
-                      onClick={() =>
-                        setCategoryFilter((prev) => (prev === r.category ? "all" : r.category))
-                      }
+                      onClick={() => {
+                        setCategoryFilter((prev) => (prev === r.category ? "all" : r.category));
+                        setVisibleMarketsCount(MARKET_PAGE_SIZE);
+                      }}
                     >
                       {r.label}
                       <span className="ts-cat-pill-meta mono">
@@ -502,7 +571,10 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
                 </div>
               </div>
 
-              <div className="ts-card">
+              <div
+                className="ts-card ts-mount-reveal"
+                style={{ "--enter-delay": "270ms" } as CSSProperties}
+              >
                 <div className="ts-card-head">
                   <span className="ts-card-title">
                     Active Orderbooks ({filteredMarkets.length})
@@ -525,15 +597,15 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
                         <th className="ts-center">Action</th>
                       </tr>
                     </thead>
-                    <tbody>
-                      {filteredMarkets.length === 0 ? (
+                    <tbody ref={marketsBodyRef}>
+                      {visibleMarkets.length === 0 ? (
                         <tr>
                           <td colSpan={7} className="ts-empty">
                             No open markets match the current filter.
                           </td>
                         </tr>
                       ) : (
-                        filteredMarkets.map((m) => {
+                        visibleMarkets.map((m) => {
                           const isSelected =
                             selectedMarket?.onchainMarketId.toLowerCase() ===
                             m.onchainMarketId.toLowerCase();
@@ -546,6 +618,7 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
                             <tr
                               key={m.onchainMarketId}
                               id={`mkt-row-${m.id}`}
+                              data-row-reveal=""
                               className={`ts-row-click ${isSelected ? "ts-row-selected" : ""}`}
                               onClick={() => setSelectedMarketId(m.onchainMarketId)}
                             >
@@ -640,13 +713,65 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
                     </tbody>
                   </table>
                 </div>
+
+                {filteredMarkets.length > MARKET_PAGE_SIZE ? (
+                  <div className="ts-table-more-bar">
+                    <span className="ts-table-more-meta mono">
+                      Showing {visibleMarkets.length} of {filteredMarkets.length} markets
+                    </span>
+                    {remainingMarkets > 0 ? (
+                      <button
+                        id="markets-see-more-btn"
+                        type="button"
+                        className="ts-see-more-btn"
+                        onClick={() =>
+                          setVisibleMarketsCount((prev) =>
+                            Math.min(filteredMarkets.length, prev + MARKET_PAGE_SIZE),
+                          )
+                        }
+                      >
+                        See more
+                        <span className="ts-see-more-count mono">
+                          +{Math.min(MARKET_PAGE_SIZE, remainingMarkets)}
+                        </span>
+                        <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                          <path
+                            d="M4 6.25L8 10.25L12 6.25"
+                            stroke="currentColor"
+                            strokeWidth="1.6"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                        </svg>
+                      </button>
+                    ) : (
+                      <button
+                        id="markets-show-less-btn"
+                        type="button"
+                        className="ts-see-more-btn"
+                        onClick={() => setVisibleMarketsCount(MARKET_PAGE_SIZE)}
+                      >
+                        Show less
+                        <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                          <path
+                            d="M4 9.75L8 5.75L12 9.75"
+                            stroke="currentColor"
+                            strokeWidth="1.6"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                        </svg>
+                      </button>
+                    )}
+                  </div>
+                ) : null}
               </div>
-            </>
+            </div>
           ) : null}
 
           {/* VIEW 2: Settlements & Oracle Verification */}
           {activeTab === "settlements" ? (
-            <>
+            <div key="tab-settlements" className="ts-tab-stage">
               <div className="ts-toolbar-top">
                 <div className="ts-pills-scroll" role="group" aria-label="Settlement filter">
                   {(
@@ -665,7 +790,10 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
                       className={`ts-cat-pill ${
                         settlementFilter === val ? "ts-cat-pill-active" : ""
                       }`}
-                      onClick={() => setSettlementFilter(val)}
+                      onClick={() => {
+                        setSettlementFilter(val);
+                        setVisibleSettlementsCount(SETTLEMENT_PAGE_SIZE);
+                      }}
                     >
                       {lbl}
                     </button>
@@ -690,16 +818,16 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
                         <th className="ts-num">Resolved</th>
                       </tr>
                     </thead>
-                    <tbody>
-                      {filteredSettlements.length === 0 ? (
+                    <tbody ref={settlementsBodyRef}>
+                      {visibleSettlements.length === 0 ? (
                         <tr>
                           <td colSpan={7} className="ts-empty">
                             No settled markets match this filter.
                           </td>
                         </tr>
                       ) : (
-                        filteredSettlements.map((s) => (
-                          <tr key={s.slug}>
+                        visibleSettlements.map((s) => (
+                          <tr key={s.slug} data-row-reveal="">
                             <td>
                               <div className="ts-market-cell">
                                 <div className="ts-market-top">
@@ -778,185 +906,243 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
                     </tbody>
                   </table>
                 </div>
+
+                {filteredSettlements.length > SETTLEMENT_PAGE_SIZE ? (
+                  <div className="ts-table-more-bar">
+                    <span className="ts-table-more-meta mono">
+                      Showing {visibleSettlements.length} of {filteredSettlements.length} settlements
+                    </span>
+                    {remainingSettlements > 0 ? (
+                      <button
+                        id="settlements-see-more-btn"
+                        type="button"
+                        className="ts-see-more-btn"
+                        onClick={() =>
+                          setVisibleSettlementsCount((prev) =>
+                            Math.min(filteredSettlements.length, prev + SETTLEMENT_PAGE_SIZE),
+                          )
+                        }
+                      >
+                        See more
+                        <span className="ts-see-more-count mono">
+                          +{Math.min(SETTLEMENT_PAGE_SIZE, remainingSettlements)}
+                        </span>
+                        <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                          <path
+                            d="M4 6.25L8 10.25L12 6.25"
+                            stroke="currentColor"
+                            strokeWidth="1.6"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                        </svg>
+                      </button>
+                    ) : (
+                      <button
+                        id="settlements-show-less-btn"
+                        type="button"
+                        className="ts-see-more-btn"
+                        onClick={() => setVisibleSettlementsCount(SETTLEMENT_PAGE_SIZE)}
+                      >
+                        Show less
+                        <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                          <path
+                            d="M4 9.75L8 5.75L12 9.75"
+                            stroke="currentColor"
+                            strokeWidth="1.6"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                        </svg>
+                      </button>
+                    )}
+                  </div>
+                ) : null}
               </div>
-            </>
+            </div>
           ) : null}
 
           {/* VIEW 3: On-Chain Solvency & Contracts */}
           {activeTab === "onchain" ? (
-            <>
+            <div key="tab-onchain" className="ts-tab-stage">
               <div className="ts-solvency-grid">
-                <div className="ts-card">
-                  <div className="ts-card-head">
-                    <span className="ts-card-title">Monad CollateralVault Proof of Reserves</span>
-                    <span className="ts-badge ts-badge-neutral mono">
-                      Block #{snapshot.onchain.blockNumber.toLocaleString("en-US")}
-                    </span>
-                  </div>
-                  <div className="ts-solvency-body">
-                    <div
-                      className={`ts-reserve-banner ${
-                        snapshot.onchain.solvent ? "" : "ts-reserve-banner-alert"
-                      }`}
-                    >
-                      <div>
-                        <div className="ts-stat-label">Collateral Coverage</div>
-                        <div className="ts-reserve-big">
-                          {snapshot.onchain.solvent ? "100.00% · 1:1 Backed" : "Reserve Deficit"}
-                        </div>
-                      </div>
-                      <span
-                        className={`ts-badge ${
-                          snapshot.onchain.paused ? "ts-badge-alert" : "ts-badge-ok"
-                        }`}
-                      >
-                        {snapshot.onchain.paused ? "Paused" : "Exchange Active"}
+                <ScrollReveal delayMs={0}>
+                  <div className="ts-card">
+                    <div className="ts-card-head">
+                      <span className="ts-card-title">Monad CollateralVault Proof of Reserves</span>
+                      <span className="ts-badge ts-badge-neutral mono">
+                        Block #{snapshot.onchain.blockNumber.toLocaleString("en-US")}
                       </span>
                     </div>
-
-                    <div className="ts-eq-list">
-                      <div className="ts-eq-row">
-                        <span>USDC.balanceOf(CollateralVault)</span>
-                        <strong className="mono">{fmtUsd(snapshot.onchain.vaultUsdcUsd, 6)}</strong>
-                      </div>
-                      <div className="ts-eq-row">
-                        <span>
-                          Sum of getLockedCollateral ({snapshot.totals.openMarkets} open markets)
-                        </span>
-                        <strong className="mono">
-                          {fmtUsd(snapshot.onchain.totalTradingOiUsd, 6)}
-                        </strong>
-                      </div>
-                      <div className="ts-eq-row">
-                        <span>Reserve Delta (Vault − Locked OI)</span>
-                        <strong
-                          className={`mono ${snapshot.onchain.solvent ? "ts-pos" : "ts-neg"}`}
+                    <div className="ts-solvency-body">
+                      <div
+                        className={`ts-reserve-banner ${
+                          snapshot.onchain.solvent ? "" : "ts-reserve-banner-alert"
+                        }`}
+                      >
+                        <div>
+                          <div className="ts-stat-label">Collateral Coverage</div>
+                          <div className="ts-reserve-big">
+                            {snapshot.onchain.solvent ? "100.00% · 1:1 Backed" : "Reserve Deficit"}
+                          </div>
+                        </div>
+                        <span
+                          className={`ts-badge ${
+                            snapshot.onchain.paused ? "ts-badge-alert" : "ts-badge-ok"
+                          }`}
                         >
-                          {fmtSignedUsd(snapshot.onchain.solvencyDeltaUsd, 6)}
-                        </strong>
+                          {snapshot.onchain.paused ? "Paused" : "Exchange Active"}
+                        </span>
                       </div>
+
+                      <div className="ts-eq-list">
+                        <div className="ts-eq-row">
+                          <span>USDC.balanceOf(CollateralVault)</span>
+                          <strong className="mono">{fmtUsd(snapshot.onchain.vaultUsdcUsd, 6)}</strong>
+                        </div>
+                        <div className="ts-eq-row">
+                          <span>
+                            Sum of getLockedCollateral ({snapshot.totals.openMarkets} open markets)
+                          </span>
+                          <strong className="mono">
+                            {fmtUsd(snapshot.onchain.totalTradingOiUsd, 6)}
+                          </strong>
+                        </div>
+                        <div className="ts-eq-row">
+                          <span>Reserve Delta (Vault − Locked OI)</span>
+                          <strong
+                            className={`mono ${snapshot.onchain.solvent ? "ts-pos" : "ts-neg"}`}
+                          >
+                            {fmtSignedUsd(snapshot.onchain.solvencyDeltaUsd, 6)}
+                          </strong>
+                        </div>
+                      </div>
+
+                      <p className="ts-footnote">
+                        Reconciled live on Monad Mainnet (Chain ID 143) via a single atomic Multicall3
+                        batch. Any positive delta reflects unclaimed winning payouts safely held in
+                        the vault until redeemed.
+                      </p>
                     </div>
-
-                    <p className="ts-footnote">
-                      Reconciled live on Monad Mainnet (Chain ID 143) via a single atomic Multicall3
-                      batch. Any positive delta reflects unclaimed winning payouts safely held in
-                      the vault until redeemed.
-                    </p>
                   </div>
-                </div>
+                </ScrollReveal>
 
+                <ScrollReveal delayMs={90}>
+                  <div className="ts-card">
+                    <div className="ts-card-head">
+                      <span className="ts-card-title">Open Interest Breakdown</span>
+                      <span className="ts-card-sub mono">
+                        Top {topOiMarkets.length} active markets
+                      </span>
+                    </div>
+                    <div className="ts-oi-list">
+                      {topOiMarkets.length === 0 ? (
+                        <div className="ts-empty">No open interest locked right now.</div>
+                      ) : (
+                        topOiMarkets.map((m) => {
+                          const sharePct =
+                            snapshot.onchain.totalTradingOiUsd > 0
+                              ? (m.openInterestUsd / snapshot.onchain.totalTradingOiUsd) * 100
+                              : 0;
+                          return (
+                            <div key={m.onchainMarketId} className="ts-oi-item">
+                              <div className="ts-oi-top">
+                                <span className="ts-oi-name" title={m.slug}>
+                                  <span className="ts-series-chip">{m.seriesLabel}</span>
+                                  <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
+                                    {m.title}
+                                  </span>
+                                </span>
+                                <span className="mono" style={{ flexShrink: 0 }}>
+                                  {fmtUsd(m.openInterestUsd)} ({sharePct.toFixed(1)}%)
+                                </span>
+                              </div>
+                              <div className="ts-oi-track">
+                                <div
+                                  className="ts-oi-fill"
+                                  style={{ width: `${Math.max(2, Math.min(100, sharePct))}%` }}
+                                />
+                              </div>
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                </ScrollReveal>
+              </div>
+
+              <ScrollReveal delayMs={60}>
                 <div className="ts-card">
                   <div className="ts-card-head">
-                    <span className="ts-card-title">Open Interest Breakdown</span>
-                    <span className="ts-card-sub mono">
-                      Top {topOiMarkets.length} active markets
-                    </span>
+                    <span className="ts-card-title">Monad Mainnet Contract Registry</span>
+                    <span className="ts-card-sub mono">Chain ID {snapshot.onchain.chainId}</span>
                   </div>
-                  <div className="ts-oi-list">
-                    {topOiMarkets.length === 0 ? (
-                      <div className="ts-empty">No open interest locked right now.</div>
-                    ) : (
-                      topOiMarkets.map((m) => {
-                        const sharePct =
-                          snapshot.onchain.totalTradingOiUsd > 0
-                            ? (m.openInterestUsd / snapshot.onchain.totalTradingOiUsd) * 100
-                            : 0;
-                        return (
-                          <div key={m.onchainMarketId} className="ts-oi-item">
-                            <div className="ts-oi-top">
-                              <span className="ts-oi-name" title={m.slug}>
-                                <span className="ts-series-chip">{m.seriesLabel}</span>
-                                <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
-                                  {m.title}
-                                </span>
-                              </span>
-                              <span className="mono" style={{ flexShrink: 0 }}>
-                                {fmtUsd(m.openInterestUsd)} ({sharePct.toFixed(1)}%)
-                              </span>
-                            </div>
-                            <div className="ts-oi-track">
-                              <div
-                                className="ts-oi-fill"
-                                style={{ width: `${Math.max(2, Math.min(100, sharePct))}%` }}
-                              />
-                            </div>
-                          </div>
-                        );
-                      })
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              <div className="ts-card">
-                <div className="ts-card-head">
-                  <span className="ts-card-title">Monad Mainnet Contract Registry</span>
-                  <span className="ts-card-sub mono">Chain ID {snapshot.onchain.chainId}</span>
-                </div>
-                <div className="ts-table-wrap">
-                  <table className="ts-table">
-                    <thead>
-                      <tr>
-                        <th>Contract</th>
-                        <th>Address</th>
-                        <th>Purpose</th>
-                        <th className="ts-center">Copy</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {[
-                        [
-                          "TinyExchange (UUPS Proxy)",
-                          snapshot.onchain.exchangeAddress,
-                          "Order settlement, EIP-712 verification, positions & redemptions",
-                        ],
-                        [
-                          "CollateralVault",
-                          snapshot.onchain.vaultAddress,
-                          "Pooled USDC backing all open interest across markets",
-                        ],
-                        [
-                          "MarketRegistry",
-                          snapshot.onchain.registryAddress,
-                          "Canonical market IDs, whitelisted oracles & payouts",
-                        ],
-                        [
-                          "USDC (Collateral)",
-                          snapshot.onchain.usdcAddress,
-                          "6-decimal ERC-20 settlement collateral",
-                        ],
-                      ].map(([name, addr, desc]) => (
-                        <tr key={name}>
-                          <td>
-                            <strong>{name}</strong>
-                          </td>
-                          <td className="mono">
-                            <a
-                              href={`https://monadvision.com/address/${addr}`}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="ts-addr-link"
-                            >
-                              {addr}
-                            </a>
-                          </td>
-                          <td className="ts-muted">{desc}</td>
-                          <td className="ts-center">
-                            <button
-                              type="button"
-                              className="ts-mini-btn mono"
-                              onClick={() => copyAddress(addr)}
-                            >
-                              {copiedAddr === addr ? "Copied" : "Copy"}
-                            </button>
-                          </td>
+                  <div className="ts-table-wrap">
+                    <table className="ts-table">
+                      <thead>
+                        <tr>
+                          <th>Contract</th>
+                          <th>Address</th>
+                          <th>Purpose</th>
+                          <th className="ts-center">Copy</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                      </thead>
+                      <tbody>
+                        {[
+                          [
+                            "TinyExchange (UUPS Proxy)",
+                            snapshot.onchain.exchangeAddress,
+                            "Order settlement, EIP-712 verification, positions & redemptions",
+                          ],
+                          [
+                            "CollateralVault",
+                            snapshot.onchain.vaultAddress,
+                            "Pooled USDC backing all open interest across markets",
+                          ],
+                          [
+                            "MarketRegistry",
+                            snapshot.onchain.registryAddress,
+                            "Canonical market IDs, whitelisted oracles & payouts",
+                          ],
+                          [
+                            "USDC (Collateral)",
+                            snapshot.onchain.usdcAddress,
+                            "6-decimal ERC-20 settlement collateral",
+                          ],
+                        ].map(([name, addr, desc]) => (
+                          <tr key={name}>
+                            <td>
+                              <strong>{name}</strong>
+                            </td>
+                            <td className="mono">
+                              <a
+                                href={`https://monadvision.com/address/${addr}`}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="ts-addr-link"
+                              >
+                                {addr}
+                              </a>
+                            </td>
+                            <td className="ts-muted">{desc}</td>
+                            <td className="ts-center">
+                              <button
+                                type="button"
+                                className="ts-mini-btn mono"
+                                onClick={() => copyAddress(addr)}
+                              >
+                                {copiedAddr === addr ? "Copied" : "Copy"}
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
-              </div>
-            </>
+              </ScrollReveal>
+            </div>
           ) : null}
         </div>
       </main>
@@ -972,7 +1158,7 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
             className={`ts-dock-btn ${activeTab === "liquidity" ? "ts-dock-btn-active" : ""}`}
             onClick={() => {
               setActiveTab("liquidity");
-              window.scrollTo({ top: 0, behavior: "smooth" });
+              smoothScrollToTop();
             }}
           >
             <span className="ts-dock-num mono">01</span>
@@ -987,7 +1173,7 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
             className={`ts-dock-btn ${activeTab === "settlements" ? "ts-dock-btn-active" : ""}`}
             onClick={() => {
               setActiveTab("settlements");
-              window.scrollTo({ top: 0, behavior: "smooth" });
+              smoothScrollToTop();
             }}
           >
             <span className="ts-dock-num mono">02</span>
@@ -1002,7 +1188,7 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
             className={`ts-dock-btn ${activeTab === "onchain" ? "ts-dock-btn-active" : ""}`}
             onClick={() => {
               setActiveTab("onchain");
-              window.scrollTo({ top: 0, behavior: "smooth" });
+              smoothScrollToTop();
             }}
           >
             <span className="ts-dock-num mono">03</span>
