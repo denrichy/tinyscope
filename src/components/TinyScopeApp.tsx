@@ -100,8 +100,16 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
     const sorted = [...list];
     sorted.sort((a, b) => {
       switch (sortBy) {
-        case "oi":
-          return b.openInterestUsd - a.openInterestUsd || a.slug.localeCompare(b.slug);
+        case "oi": {
+          const aQuoted = a.bestBidPpm !== null && a.bestAskPpm !== null ? 1 : 0;
+          const bQuoted = b.bestBidPpm !== null && b.bestAskPpm !== null ? 1 : 0;
+          if (bQuoted !== aQuoted) return bQuoted - aQuoted;
+          return (
+            b.openInterestUsd - a.openInterestUsd ||
+            b.totalBidDepthUsd + b.totalAskDepthUsd - (a.totalBidDepthUsd + a.totalAskDepthUsd) ||
+            a.slug.localeCompare(b.slug)
+          );
+        }
         case "depth":
           return (
             b.totalBidDepthUsd +
@@ -295,7 +303,7 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
                 {snapshot.onchain.solvent ? "100% Backed" : "Check Vault"}
               </span>
               <span className="ts-pulse-sub mono">
-                Monad CollateralVault · {snapshot.onchain.solvencyDeltaUsd >= 0 ? "+" : ""}
+                Monad Vault · {snapshot.onchain.solvencyDeltaUsd >= 0 ? "+" : ""}
                 {fmtUsd(snapshot.onchain.solvencyDeltaUsd, 2)} delta
               </span>
             </div>
