@@ -39,7 +39,11 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
   const [quotedOnly, setQuotedOnly] = useState(false);
   const [sortBy, setSortBy] = useState<SortKey>("oi");
   const [selectedMarketId, setSelectedMarketId] = useState<string | null>(
-    initialSnapshot.markets[0]?.onchainMarketId ?? null,
+    () =>
+      initialSnapshot.markets.find((m) => m.bestBidPpm !== null && m.bestAskPpm !== null)
+        ?.onchainMarketId ??
+      initialSnapshot.markets[0]?.onchainMarketId ??
+      null,
   );
   const [settlementFilter, setSettlementFilter] = useState<SettlementFilter>("all");
   const [autoRefresh, setAutoRefresh] = useState(true);
