@@ -25,28 +25,22 @@ type ThemeMode = "light" | "dark";
 
 const HERO_COPY: Record<
   ActiveTab,
-  { title: string; subtitle: string; eyebrow: string; bannerDesc: string }
+  { title: string; subtitle: string; eyebrow: string }
 > = {
   liquidity: {
     title: "Live market liquidity.",
     subtitle: "Real-time orderbooks, spreads, and fee-adjusted impact across Tiny Exchange.",
     eyebrow: "TINYSCOPE · PUBLIC MICROSTRUCTURE",
-    bannerDesc:
-      "Read-only orderbook depth, exact Tiny taker-fee sweep math, and live Monad reserves across every open market.",
   },
   settlements: {
     title: "Verified oracle settlements.",
     subtitle: "Every recent outcome recomputed from raw oracle prices and official final scores.",
     eyebrow: "TINYSCOPE · ORACLE VERIFICATION",
-    bannerDesc:
-      "Independent integer open/close price & official sports box-score verification against on-chain settlement payouts.",
   },
   onchain: {
     title: "On-chain proof of reserves.",
     subtitle: "Atomic Monad Mainnet CollateralVault reconciliation via Multicall3.",
     eyebrow: "TINYSCOPE · MONAD MAINNET (CHAIN 143)",
-    bannerDesc:
-      "Every open dollar of collateral reconciled live against USDC held inside Tiny's CollateralVault contract.",
   },
 };
 
@@ -337,69 +331,18 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
       {/* Main Content Workspace */}
       <main className="ts-main">
         <div className="ts-container ts-stack">
-          {/* Editorial Hero Row — Refresh Pill Directly on the Right */}
-          <section className="ts-hero">
-            <div className="ts-hero-copy">
-              <h1 className="ts-hero-title">{hero.title}</h1>
-              <p className="ts-hero-sub">{hero.subtitle}</p>
-            </div>
-
-            <div className="ts-hero-actions">
-              <button
-                id="toggle-auto-refresh"
-                type="button"
-                className={`ts-auto-pill mono ${autoRefresh ? "ts-auto-pill-on" : ""}`}
-                onClick={() => setAutoRefresh((v) => !v)}
-                title="Toggle 15-second auto refresh"
-              >
-                <span className={`ts-dot ${autoRefresh ? "ts-dot-ok" : ""}`} />
-                {refreshError
-                  ? `Err: ${refreshError}`
-                  : autoRefresh
-                    ? `Auto · ${fmtRelTime(snapshot.generatedAt, nowMs)}`
-                    : "Auto: OFF"}
-              </button>
-
-              <button
-                id="manual-refresh-btn"
-                type="button"
-                className="ts-refresh-pill"
-                disabled={refreshing}
-                onClick={() => void fetchLatest(true)}
-              >
-                <svg
-                  width="13"
-                  height="13"
-                  viewBox="0 0 16 16"
-                  fill="none"
-                  aria-hidden="true"
-                  className={refreshing ? "ts-spinning" : ""}
-                >
-                  <path
-                    d="M13.5 8A5.5 5.5 0 1 1 11.9 4.1M13.5 2.5V5.5H10.5"
-                    stroke="currentColor"
-                    strokeWidth="1.65"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-                {refreshing ? "Refreshing…" : "Refresh"}
-              </button>
-            </div>
-          </section>
-
-          {/* Halftone WebGL Shader Media Card with Bottom Frosted Blur */}
+          {/* Merged Tall Halftone WebGL Hero Card (Title + Description + Refresh) */}
           <HalftoneHeroCard
             mood={activeTab}
             eyebrow={hero.eyebrow}
-            description={hero.bannerDesc}
-            metaRight={
-              activeTab === "liquidity"
-                ? `${snapshot.totals.openMarkets} live markets · Monad`
-                : activeTab === "settlements"
-                  ? `${snapshot.totals.verifiedSettlements}/${snapshot.totals.totalSettlements} verified`
-                  : `Block #${snapshot.onchain.blockNumber.toLocaleString("en-US")}`
-            }
+            title={hero.title}
+            description={hero.subtitle}
+            autoRefresh={autoRefresh}
+            refreshing={refreshing}
+            refreshError={refreshError}
+            updatedLabel={fmtRelTime(snapshot.generatedAt, nowMs)}
+            onToggleAuto={() => setAutoRefresh((v) => !v)}
+            onRefresh={() => void fetchLatest(true)}
           />
 
           {/* 4 Bento Metric Cards (4x1 Desktop, Compact 2x2 Mobile) */}

@@ -444,7 +444,7 @@ select {
 }
 
 /* ==========================================================================
-   Halftone WebGL Media Banner with Progressive Bottom Blur + Ambient Glow
+   Tall Merged Halftone WebGL Hero Card + Progressive Bottom Blur
    ========================================================================== */
 
 .ts-media-wrap {
@@ -454,40 +454,43 @@ select {
 
 .ts-media-underblur {
   position: absolute;
-  left: 28px;
-  right: 28px;
-  bottom: -14px;
-  height: 52px;
+  left: 24px;
+  right: 24px;
+  bottom: -16px;
+  height: 58px;
   border-radius: 50%;
   background: radial-gradient(
     ellipse at 32% 50%,
     rgba(56, 155, 245, 0.36) 0%,
-    rgba(245, 218, 184, 0.28) 48%,
+    rgba(245, 214, 173, 0.32) 48%,
     rgba(28, 216, 122, 0.22) 82%,
     transparent 100%
   );
-  filter: blur(22px);
+  filter: blur(24px);
   opacity: 0.72;
   pointer-events: none;
   z-index: 0;
 }
 
 :root[data-theme="dark"] .ts-media-underblur {
-  opacity: 0.45;
-  filter: blur(26px);
+  opacity: 0.44;
+  filter: blur(28px);
 }
 
 .ts-media-card {
   position: relative;
   z-index: 1;
   width: 100%;
-  height: 214px;
-  border-radius: 24px;
+  height: 326px;
+  border-radius: 26px;
   overflow: hidden;
   background: #040406;
   border: 1px solid var(--border);
   box-shadow: var(--shadow-card);
   isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
 }
 
 .ts-media-canvas {
@@ -498,16 +501,27 @@ select {
   display: block;
 }
 
+.ts-media-top-scrim {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 92px;
+  background: linear-gradient(to bottom, rgba(4, 4, 7, 0.62) 0%, rgba(4, 4, 7, 0) 100%);
+  pointer-events: none;
+  z-index: 2;
+}
+
 .ts-media-blur-layer {
   position: absolute;
   left: 0;
   right: 0;
   bottom: 0;
-  height: 112px;
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  mask-image: linear-gradient(to top, rgba(0, 0, 0, 1) 38%, rgba(0, 0, 0, 0) 100%);
-  -webkit-mask-image: linear-gradient(to top, rgba(0, 0, 0, 1) 38%, rgba(0, 0, 0, 0) 100%);
+  height: 162px;
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  mask-image: linear-gradient(to top, rgba(0, 0, 0, 1) 42%, rgba(0, 0, 0, 0) 100%);
+  -webkit-mask-image: linear-gradient(to top, rgba(0, 0, 0, 1) 42%, rgba(0, 0, 0, 0) 100%);
   pointer-events: none;
   z-index: 2;
 }
@@ -517,35 +531,25 @@ select {
   left: 0;
   right: 0;
   bottom: 0;
-  height: 132px;
+  height: 178px;
   background: linear-gradient(
     to top,
     rgba(4, 4, 7, 0.92) 0%,
-    rgba(4, 4, 7, 0.66) 52%,
+    rgba(4, 4, 7, 0.64) 50%,
     rgba(4, 4, 7, 0) 100%
   );
   pointer-events: none;
   z-index: 2;
 }
 
-.ts-media-caption {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
+.ts-media-top {
+  position: relative;
   z-index: 3;
-  padding: 16px 22px 18px;
+  padding: 20px 24px 0;
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
-  gap: 16px;
-}
-
-.ts-media-caption-left {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
+  gap: 12px;
 }
 
 .ts-media-eyebrow {
@@ -553,33 +557,107 @@ select {
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.8);
-  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.65);
+  color: rgba(255, 255, 255, 0.78);
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.6);
+}
+
+.ts-media-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.ts-media-glass-btn {
+  height: 34px;
+  padding: 0 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(10, 10, 14, 0.42);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.ts-media-glass-btn:hover {
+  background: rgba(10, 10, 14, 0.62);
+  border-color: rgba(255, 255, 255, 0.28);
+  color: #ffffff;
+}
+
+.ts-media-glass-btn-on {
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.ts-media-refresh-btn {
+  height: 34px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.92);
+  color: #0a0a0a;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+  box-shadow: 0 4px 16px -4px rgba(0, 0, 0, 0.45);
+  transition: transform 0.12s ease, background-color 0.15s ease, opacity 0.15s ease;
+}
+
+.ts-media-refresh-btn:hover:not(:disabled) {
+  background: #ffffff;
+  transform: translateY(-0.5px);
+}
+
+.ts-media-refresh-btn:active:not(:disabled) {
+  transform: translateY(0.5px);
+}
+
+.ts-media-refresh-btn:disabled {
+  opacity: 0.7;
+  cursor: wait;
+}
+
+.ts-media-caption {
+  position: relative;
+  z-index: 3;
+  padding: 0 24px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ts-media-title {
+  margin: 0;
+  font-size: 36px;
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  line-height: 1.05;
+  color: #ffffff;
+  text-shadow: 0 2px 16px rgba(0, 0, 0, 0.45);
 }
 
 .ts-media-desc {
   margin: 0;
-  font-size: 13.5px;
-  font-weight: 500;
-  letter-spacing: -0.01em;
-  line-height: 1.4;
-  color: rgba(255, 255, 255, 0.96);
+  font-size: 14px;
+  font-weight: 400;
+  letter-spacing: -0.005em;
+  line-height: 1.45;
+  color: rgba(255, 255, 255, 0.84);
   text-shadow: 0 1px 10px rgba(0, 0, 0, 0.55);
-  max-width: 780px;
-}
-
-.ts-media-pill {
-  flex-shrink: 0;
-  padding: 5px 11px;
-  border-radius: var(--radius-pill);
-  background: rgba(255, 255, 255, 0.1);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  font-size: 11px;
-  font-weight: 500;
-  color: rgba(255, 255, 255, 0.88);
-  white-space: nowrap;
+  max-width: 720px;
 }
 
 /* ==========================================================================
@@ -1786,34 +1864,45 @@ select {
     font-size: 12px;
   }
 
-  /* Compact 2x2 Bento stat cards so Markets appear on first viewport! */
+  /* Tall merged halftone hero card on mobile */
   .ts-media-card {
-    height: 176px;
-    border-radius: 20px;
+    height: 284px;
+    border-radius: 22px;
   }
 
   .ts-media-underblur {
     left: 16px;
     right: 16px;
-    bottom: -10px;
-    height: 38px;
+    bottom: -12px;
+    height: 44px;
+  }
+
+  .ts-media-top {
+    padding: 15px 16px 0;
+  }
+
+  .ts-media-glass-btn {
+    display: none;
+  }
+
+  .ts-media-refresh-btn {
+    height: 32px;
+    padding: 0 12px;
+    font-size: 12px;
   }
 
   .ts-media-caption {
-    padding: 13px 15px 14px;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 8px;
+    padding: 0 16px 18px;
+    gap: 5px;
+  }
+
+  .ts-media-title {
+    font-size: 26px;
   }
 
   .ts-media-desc {
     font-size: 12.5px;
-    line-height: 1.35;
-  }
-
-  .ts-media-pill {
-    font-size: 10.5px;
-    padding: 3px 9px;
+    line-height: 1.4;
   }
 
   .ts-bento-grid {
