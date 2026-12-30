@@ -121,11 +121,11 @@ void main() {
   float dither = (bayer4(cellId) - 0.5) * 0.11;
   float lumDithered = clamp(lum + dither, 0.0, 1.0);
 
-  // Color ramp across ribbon zones: deep cobalt/mint -> warm champagne -> luminous white crests
-  float colorBand = clamp(0.5 + 0.5 * sin(diag * 1.4 + q.y * 3.6 - t * 0.55), 0.0, 1.0);
-  vec3 midTint = mix(u_colA, u_colB, smoothstep(0.18, 0.82, colorBand));
-  vec3 accentTint = mix(midTint, u_colC, smoothstep(0.62, 0.96, ridge2));
-  vec3 dotColor = mix(accentTint * 0.75, vec3(1.0, 0.992, 0.978), smoothstep(0.56, 0.92, lum));
+  // Color ramp across ribbon zones: deep cobalt -> warm champagne -> whisper accent -> luminous white crests
+  float colorBand = clamp(0.5 + 0.5 * sin(diag * 1.35 + q.y * 3.4 - t * 0.55), 0.0, 1.0);
+  vec3 midTint = mix(u_colA, u_colB, smoothstep(0.16, 0.78, colorBand));
+  vec3 accentTint = mix(midTint, u_colC, smoothstep(0.76, 0.98, ridge2) * 0.55);
+  vec3 dotColor = mix(accentTint * 0.82, vec3(1.0, 0.985, 0.96), smoothstep(0.60, 0.93, lum));
 
   // Crisp square halftone dot sizing driven by dithered luminance
   float halfExtent = mix(0.0, 0.445, smoothstep(0.09, 0.96, lumDithered));
@@ -158,8 +158,8 @@ const PALETTES: Record<
 > = {
   // Cobalt sky + warm champagne + whisper of Tiny emerald
   liquidity: {
-    colA: [0.22, 0.61, 0.96],
-    colB: [0.97, 0.87, 0.74],
+    colA: [0.22, 0.6, 0.96],
+    colB: [0.98, 0.84, 0.68],
     colC: [0.16, 0.84, 0.52],
   },
   // Tiny emerald + warm ivory + ice blue
