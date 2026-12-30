@@ -44,13 +44,7 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
   const [search, setSearch] = useState("");
   const [quotedOnly, setQuotedOnly] = useState(false);
   const [sortBy, setSortBy] = useState<SortKey>("oi");
-  const [selectedMarketId, setSelectedMarketId] = useState<string | null>(
-    () =>
-      initialSnapshot.markets.find((m) => m.bestBidPpm !== null && m.bestAskPpm !== null)
-        ?.onchainMarketId ??
-      initialSnapshot.markets[0]?.onchainMarketId ??
-      null,
-  );
+  const [selectedMarketId, setSelectedMarketId] = useState<string | null>(null);
   const [settlementFilter, setSettlementFilter] = useState<SettlementFilter>("all");
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -238,165 +232,59 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
   const hero = HERO_COPY[activeTab];
 
   return (
-    <div className="ts-layout">
-      {/* Desktop Left Sidebar */}
-      <aside className="ts-sidebar" aria-label="TinyScope Navigation">
-        <div className="ts-brand">
-          <div className="ts-brand-left">
-            <span className="ts-brand-mark" aria-hidden="true">
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-                <circle cx="8" cy="8" r="5" stroke="currentColor" strokeWidth="1.4" opacity="0.35" />
-                <path
-                  d="M8 1.5V4M8 12V14.5M1.5 8H4M12 8H14.5"
-                  stroke="currentColor"
-                  strokeWidth="1.4"
-                  strokeLinecap="round"
-                />
-                <circle cx="8" cy="8" r="2" fill="#1CD87A" />
-              </svg>
+    <div className="ts-shell">
+      {/* Slim Sticky Top Bar — Pure Wordmark + Status + Aesthetic Sliding Theme Switch */}
+      <header className="ts-topbar">
+        <div className="ts-container ts-topbar-inner">
+          <div className="ts-brand-wrap">
+            <span className="ts-wordmark">TinyScope</span>
+            <span className="ts-brand-meta mono">
+              Monad #{snapshot.onchain.blockNumber.toLocaleString("en-US")}
             </span>
-            <span className="ts-brand-name">TinyScope</span>
           </div>
-          <span className="ts-brand-tag">Public</span>
-        </div>
 
-        <button
-          id="manual-refresh-btn"
-          type="button"
-          className="ts-cta-pill"
-          disabled={refreshing}
-          onClick={() => void fetchLatest(true)}
-        >
-          <svg
-            width="14"
-            height="14"
-            viewBox="0 0 16 16"
-            fill="none"
-            aria-hidden="true"
-            style={refreshing ? { opacity: 0.7 } : undefined}
-          >
-            <path
-              d="M13.5 8A5.5 5.5 0 1 1 11.9 4.1M13.5 2.5V5.5H10.5"
-              stroke="currentColor"
-              strokeWidth="1.6"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-          {refreshing ? "Refreshing…" : "Refresh live"}
-        </button>
-
-        <div className="ts-cta-meta mono">
-          {refreshError
-            ? `Error: ${refreshError}`
-            : `Updated ${fmtRelTime(snapshot.generatedAt, nowMs)}`}
-        </div>
-
-        <nav className="ts-nav" role="tablist" aria-label="TinyScope views">
-          <button
-            id="tab-liquidity"
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "liquidity"}
-            className={`ts-nav-item ${activeTab === "liquidity" ? "ts-nav-item-active" : ""}`}
-            onClick={() => setActiveTab("liquidity")}
-          >
-            <span className="ts-nav-item-left">
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                <path
-                  d="M2.5 11.5L6 8L8.5 10.5L13.5 4.5"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-              Markets
-            </span>
-            <span className="ts-nav-count mono">{snapshot.totals.openMarkets}</span>
-          </button>
-
-          <button
-            id="tab-settlements"
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "settlements"}
-            className={`ts-nav-item ${activeTab === "settlements" ? "ts-nav-item-active" : ""}`}
-            onClick={() => setActiveTab("settlements")}
-          >
-            <span className="ts-nav-item-left">
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                <path
-                  d="M3 8.2L6.3 11.5L13 4.5"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-              Settlements
-            </span>
-            <span className="ts-nav-count mono">{snapshot.settlements.length}</span>
-          </button>
-
-          <button
-            id="tab-onchain"
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "onchain"}
-            className={`ts-nav-item ${activeTab === "onchain" ? "ts-nav-item-active" : ""}`}
-            onClick={() => setActiveTab("onchain")}
-          >
-            <span className="ts-nav-item-left">
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                <path
-                  d="M8 2L13 4.2V7.8C13 11.1 10.9 13.4 8 14.3C5.1 13.4 3 11.1 3 7.8V4.2L8 2Z"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  strokeLinejoin="round"
-                />
-              </svg>
-              Solvency
-            </span>
-            <span className="ts-nav-pill-ok mono">
-              {snapshot.onchain.solvent ? "1:1" : "!"}
-            </span>
-          </button>
-        </nav>
-
-        <div className="ts-sidebar-spacer" />
-
-        <div className="ts-venue-card">
-          <div className="ts-venue-row">
-            <span className="ts-venue-status">
+          <div className="ts-topbar-right">
+            <span className="ts-live-chip mono" title="Live Tiny venue status">
               <span
                 className={`ts-dot ${
                   snapshot.venue.healthy && !snapshot.onchain.paused ? "ts-dot-ok" : "ts-dot-alert"
                 }`}
               />
-              {snapshot.onchain.paused ? "Paused" : "Venue Live"}
+              {snapshot.onchain.paused ? "Paused" : "Live"}
+              {snapshot.venue.latencyMs !== null ? ` · ${snapshot.venue.latencyMs}ms` : ""}
             </span>
-            <span className="mono ts-muted">
-              {snapshot.venue.latencyMs !== null ? `${snapshot.venue.latencyMs}ms` : "—"}
-            </span>
-          </div>
-          <div className="ts-venue-row mono ts-muted">
-            <span>Monad</span>
-            <span>#{snapshot.onchain.blockNumber.toLocaleString("en-US")}</span>
-          </div>
-        </div>
 
-        <div className="ts-sidebar-controls">
-          <button
-            id="toggle-theme-btn"
-            type="button"
-            className="ts-mini-btn"
-            onClick={toggleTheme}
-            aria-label="Toggle light and dark theme"
-          >
-            {theme === "light" ? (
-              <>
-                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <a
+              id="github-repo-link"
+              href="https://github.com/denrichy/tinyscope"
+              target="_blank"
+              rel="noreferrer"
+              className="ts-top-link"
+            >
+              GitHub ↗
+            </a>
+
+            {/* Aesthetic Sliding Light/Dark Toggle Switch */}
+            <button
+              id="toggle-theme-btn"
+              type="button"
+              role="switch"
+              aria-checked={theme === "dark"}
+              aria-label={`Switch to ${theme === "light" ? "dark" : "light"} mode`}
+              className="ts-theme-switch"
+              onClick={toggleTheme}
+            >
+              <span className="ts-switch-track-icons" aria-hidden="true">
+                <svg width="12" height="12" viewBox="0 0 16 16" fill="none">
+                  <circle cx="8" cy="8" r="2.8" stroke="currentColor" strokeWidth="1.4" />
+                  <path
+                    d="M8 1.8V3.1M8 12.9V14.2M1.8 8H3.1M12.9 8H14.2M3.6 3.6L4.5 4.5M11.5 11.5L12.4 12.4M12.4 3.6L11.5 4.5M4.5 11.5L3.6 12.4"
+                    stroke="currentColor"
+                    strokeWidth="1.4"
+                    strokeLinecap="round"
+                  />
+                </svg>
+                <svg width="11" height="11" viewBox="0 0 16 16" fill="none">
                   <path
                     d="M13.2 9.6A5.5 5.5 0 1 1 6.4 2.8a4.3 4.3 0 0 0 6.8 6.8Z"
                     stroke="currentColor"
@@ -404,145 +292,102 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
                     strokeLinejoin="round"
                   />
                 </svg>
-                Dark
-              </>
-            ) : (
-              <>
-                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                  <circle cx="8" cy="8" r="3" stroke="currentColor" strokeWidth="1.4" />
-                  <path
-                    d="M8 1.5V3M8 13V14.5M1.5 8H3M13 8H14.5M3.4 3.4L4.5 4.5M11.5 11.5L12.6 12.6M12.6 3.4L11.5 4.5M4.5 11.5L3.4 12.6"
-                    stroke="currentColor"
-                    strokeWidth="1.4"
-                    strokeLinecap="round"
-                  />
-                </svg>
-                Light
-              </>
-            )}
-          </button>
+              </span>
 
-          <button
-            id="toggle-auto-refresh"
-            type="button"
-            className={`ts-mini-btn mono ${autoRefresh ? "ts-mini-btn-active" : ""}`}
-            onClick={() => setAutoRefresh((v) => !v)}
-          >
-            {autoRefresh ? "15s: ON" : "15s: OFF"}
-          </button>
-        </div>
-
-        <div className="ts-sidebar-links">
-          <a
-            id="github-repo-link"
-            href="https://github.com/denrichy/tinyscope"
-            target="_blank"
-            rel="noreferrer"
-          >
-            GitHub ↗
-          </a>
-          <a href="https://tiny.xyz" target="_blank" rel="noreferrer">
-            tiny.xyz ↗
-          </a>
-          <span>Read-only</span>
-        </div>
-      </aside>
-
-      {/* Mobile Top Bar */}
-      <header className="ts-mobile-bar">
-        <div className="ts-mobile-top">
-          <div className="ts-brand-left">
-            <span className="ts-brand-mark" aria-hidden="true">
-              <svg width="15" height="15" viewBox="0 0 16 16" fill="none">
-                <circle cx="8" cy="8" r="5" stroke="currentColor" strokeWidth="1.4" opacity="0.35" />
-                <circle cx="8" cy="8" r="2" fill="#1CD87A" />
-              </svg>
-            </span>
-            <span className="ts-brand-name">TinyScope</span>
-          </div>
-          <div className="ts-mobile-actions">
-            <button type="button" className="ts-mini-btn" onClick={toggleTheme}>
-              {theme === "light" ? "Dark" : "Light"}
-            </button>
-            <button
-              type="button"
-              className="ts-mini-btn"
-              disabled={refreshing}
-              onClick={() => void fetchLatest(true)}
-            >
-              {refreshing ? "…" : "Refresh"}
-            </button>
-          </div>
-        </div>
-        <div className="ts-mobile-tabs">
-          {(
-            [
-              ["liquidity", `Markets (${snapshot.totals.openMarkets})`],
-              ["settlements", `Settlements (${snapshot.settlements.length})`],
-              ["onchain", "Solvency (1:1)"],
-            ] as Array<[ActiveTab, string]>
-          ).map(([tab, label]) => (
-            <button
-              key={tab}
-              type="button"
-              className={`ts-cat-pill ${activeTab === tab ? "ts-cat-pill-active" : ""}`}
-              onClick={() => setActiveTab(tab)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      </header>
-
-      {/* Main Gallery Workspace */}
-      <main className="ts-workspace">
-        <div className="ts-workspace-inner">
-          {/* Editorial Hero Header */}
-          <section className="ts-hero">
-            <div>
-              <h1 className="ts-hero-title">{hero.title}</h1>
-              <p className="ts-hero-sub">{hero.subtitle}</p>
-            </div>
-
-            {activeTab === "liquidity" ? (
-              <div className="ts-search-wrap">
-                <span className="ts-search-icon" aria-hidden="true">
-                  <svg width="15" height="15" viewBox="0 0 16 16" fill="none">
-                    <circle cx="7.2" cy="7.2" r="4.8" stroke="currentColor" strokeWidth="1.5" />
+              <span className="ts-switch-thumb" aria-hidden="true">
+                {theme === "light" ? (
+                  <svg width="13" height="13" viewBox="0 0 16 16" fill="none">
+                    <circle cx="8" cy="8" r="2.8" stroke="currentColor" strokeWidth="1.5" />
                     <path
-                      d="M11 11L14 14"
+                      d="M8 1.8V3.2M8 12.8V14.2M1.8 8H3.2M12.8 8H14.2M3.6 3.6L4.6 4.6M11.4 11.4L12.4 12.4M12.4 3.6L11.4 4.6M4.6 11.4L3.6 12.4"
                       stroke="currentColor"
                       strokeWidth="1.5"
                       strokeLinecap="round"
                     />
                   </svg>
-                </span>
-                <input
-                  id="market-search-input"
-                  type="search"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search ticker, team, or slug…"
-                  className="ts-search-input"
-                  aria-label="Filter markets"
-                />
-              </div>
-            ) : null}
+                ) : (
+                  <svg width="12" height="12" viewBox="0 0 16 16" fill="none">
+                    <path
+                      d="M13.2 9.6A5.5 5.5 0 1 1 6.4 2.8a4.3 4.3 0 0 0 6.8 6.8Z"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                )}
+              </span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Content Workspace */}
+      <main className="ts-main">
+        <div className="ts-container ts-stack">
+          {/* Editorial Hero Row — Refresh Pill Directly on the Right */}
+          <section className="ts-hero">
+            <div className="ts-hero-copy">
+              <h1 className="ts-hero-title">{hero.title}</h1>
+              <p className="ts-hero-sub">{hero.subtitle}</p>
+            </div>
+
+            <div className="ts-hero-actions">
+              <button
+                id="toggle-auto-refresh"
+                type="button"
+                className={`ts-auto-pill mono ${autoRefresh ? "ts-auto-pill-on" : ""}`}
+                onClick={() => setAutoRefresh((v) => !v)}
+                title="Toggle 15-second auto refresh"
+              >
+                <span className={`ts-dot ${autoRefresh ? "ts-dot-ok" : ""}`} />
+                {refreshError
+                  ? `Err: ${refreshError}`
+                  : autoRefresh
+                    ? `Auto · ${fmtRelTime(snapshot.generatedAt, nowMs)}`
+                    : "Auto: OFF"}
+              </button>
+
+              <button
+                id="manual-refresh-btn"
+                type="button"
+                className="ts-refresh-pill"
+                disabled={refreshing}
+                onClick={() => void fetchLatest(true)}
+              >
+                <svg
+                  width="13"
+                  height="13"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  aria-hidden="true"
+                  className={refreshing ? "ts-spinning" : ""}
+                >
+                  <path
+                    d="M13.5 8A5.5 5.5 0 1 1 11.9 4.1M13.5 2.5V5.5H10.5"
+                    stroke="currentColor"
+                    strokeWidth="1.65"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+                {refreshing ? "Refreshing…" : "Refresh"}
+              </button>
+            </div>
           </section>
 
-          {/* 4 Spacious Bento Metric Cards */}
+          {/* 4 Bento Metric Cards (4x1 Desktop, Compact 2x2 Mobile) */}
           <section className="ts-bento-grid" aria-label="Exchange summary">
             <div className="ts-stat-card">
               <div className="ts-stat-top">
-                <span className="ts-stat-label">Visible Book Depth</span>
+                <span className="ts-stat-label">Book Depth</span>
                 <span className="ts-badge ts-badge-neutral mono">
-                  {snapshot.totals.quotedMarkets}/{snapshot.totals.openMarkets} live
+                  {snapshot.totals.quotedMarkets}/{snapshot.totals.openMarkets}
                 </span>
               </div>
               <div className="ts-stat-value mono">
                 {fmtCompactUsd(snapshot.totals.totalBookDepthUsd)}
               </div>
-              <div className="ts-stat-sub">Resting two-sided orderbook depth</div>
+              <div className="ts-stat-sub">Two-sided resting depth</div>
             </div>
 
             <div className="ts-stat-card">
@@ -559,14 +404,14 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
                   ? `${snapshot.totals.medianSpreadCents.toFixed(1)}¢`
                   : "—"}
               </div>
-              <div className="ts-stat-sub">Across Crypto, Oil, NBA, NHL &amp; NFL</div>
+              <div className="ts-stat-sub">Crypto · Oil · Sports</div>
             </div>
 
             <div className="ts-stat-card">
               <div className="ts-stat-top">
                 <span className="ts-stat-label">Oracle Finality</span>
                 <span className="ts-badge ts-badge-ok mono">
-                  {snapshot.totals.verifiedSettlements}/{snapshot.totals.totalSettlements} Verified
+                  {snapshot.totals.verifiedSettlements}/{snapshot.totals.totalSettlements}
                 </span>
               </div>
               <div className="ts-stat-value mono">
@@ -574,7 +419,7 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
                   ? `${snapshot.totals.medianResolutionSec.toFixed(1)}s`
                   : "—"}
               </div>
-              <div className="ts-stat-sub">Median close to on-chain settlement</div>
+              <div className="ts-stat-sub">Verified on-chain settle</div>
             </div>
 
             <div className="ts-stat-card">
@@ -596,16 +441,65 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
                 {snapshot.onchain.solvent ? "100% Backed" : "Check Vault"}
               </div>
               <div className="ts-stat-sub mono">
-                Monad Vault · {fmtSignedUsd(snapshot.onchain.solvencyDeltaUsd, 2)} delta
+                Vault · {fmtSignedUsd(snapshot.onchain.solvencyDeltaUsd, 2)} delta
               </div>
             </div>
           </section>
 
-          {/* VIEW 1: Markets & Liquidity */}
+          {/* VIEW 1: Markets & Liquidity (100% Full Width; Click Any Row Opens Distinct Drawer!) */}
           {activeTab === "liquidity" ? (
             <>
-              {/* Single Unified Category Filter + Sort Bar */}
-              <div className="ts-controls-row">
+              <div className="ts-toolbar">
+                <div className="ts-toolbar-top">
+                  <div className="ts-search-wrap">
+                    <span className="ts-search-icon" aria-hidden="true">
+                      <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
+                        <circle cx="7.2" cy="7.2" r="4.8" stroke="currentColor" strokeWidth="1.5" />
+                        <path
+                          d="M11 11L14 14"
+                          stroke="currentColor"
+                          strokeWidth="1.5"
+                          strokeLinecap="round"
+                        />
+                      </svg>
+                    </span>
+                    <input
+                      id="market-search-input"
+                      type="search"
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                      placeholder="Search ticker, team, or slug…"
+                      className="ts-search-input"
+                      aria-label="Filter markets"
+                    />
+                  </div>
+
+                  <div className="ts-toolbar-right">
+                    <button
+                      id="toggle-quoted-only"
+                      type="button"
+                      className={`ts-chip-toggle ${quotedOnly ? "ts-chip-toggle-active" : ""}`}
+                      onClick={() => setQuotedOnly((v) => !v)}
+                    >
+                      {quotedOnly ? "Live books: ON" : "Live books only"}
+                    </button>
+
+                    <select
+                      id="market-sort-select"
+                      value={sortBy}
+                      onChange={(e) => setSortBy(e.target.value as SortKey)}
+                      className="ts-select"
+                      aria-label="Sort markets"
+                    >
+                      <option value="oi">Sort: Active &amp; OI</option>
+                      <option value="depth">Sort: Book Depth</option>
+                      <option value="spread-asc">Sort: Tightest Spread</option>
+                      <option value="spread-desc">Sort: Widest Spread</option>
+                      <option value="closing">Sort: Closing Soon</option>
+                    </select>
+                  </div>
+                </div>
+
                 <div className="ts-pills-scroll" role="group" aria-label="Category filter">
                   <button
                     id="cat-filter-all"
@@ -636,169 +530,140 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
                     </button>
                   ))}
                 </div>
-
-                <div className="ts-controls-right">
-                  <button
-                    id="toggle-quoted-only"
-                    type="button"
-                    className={`ts-chip-toggle ${quotedOnly ? "ts-chip-toggle-active" : ""}`}
-                    onClick={() => setQuotedOnly((v) => !v)}
-                  >
-                    {quotedOnly ? "Live books: ON" : "Live books only"}
-                  </button>
-
-                  <select
-                    id="market-sort-select"
-                    value={sortBy}
-                    onChange={(e) => setSortBy(e.target.value as SortKey)}
-                    className="ts-select"
-                    aria-label="Sort markets"
-                  >
-                    <option value="oi">Sort: Active &amp; OI</option>
-                    <option value="depth">Sort: Book Depth</option>
-                    <option value="spread-asc">Sort: Tightest Spread</option>
-                    <option value="spread-desc">Sort: Widest Spread</option>
-                    <option value="closing">Sort: Closing Soon</option>
-                  </select>
-                </div>
               </div>
 
-              <div className={`ts-split ${selectedMarket ? "" : "ts-split-full"}`}>
-                <div className="ts-card">
-                  <div className="ts-card-head">
-                    <span className="ts-card-title">
-                      Active Orderbooks ({filteredMarkets.length})
-                    </span>
-                    <span className="ts-card-sub">
-                      Select any market to inspect depth ladder &amp; slippage
-                    </span>
-                  </div>
-
-                  <div className="ts-table-wrap">
-                    <table className="ts-table">
-                      <thead>
-                        <tr>
-                          <th>Market</th>
-                          <th className="ts-num">Bid / Ask</th>
-                          <th className="ts-num">Spread</th>
-                          <th className="ts-num">$50 Impact</th>
-                          <th className="ts-num">Book Depth</th>
-                          <th className="ts-num">OI</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {filteredMarkets.length === 0 ? (
-                          <tr>
-                            <td colSpan={6} className="ts-empty">
-                              No open markets match the current filter.
-                            </td>
-                          </tr>
-                        ) : (
-                          filteredMarkets.map((m) => {
-                            const isSelected =
-                              selectedMarket?.onchainMarketId.toLowerCase() ===
-                              m.onchainMarketId.toLowerCase();
-                            const depthTotal = m.totalBidDepthUsd + m.totalAskDepthUsd;
-                            const depthPct = Math.min(
-                              100,
-                              Math.max(4, (depthTotal / maxMarketDepthUsd) * 100),
-                            );
-                            return (
-                              <tr
-                                key={m.onchainMarketId}
-                                id={`mkt-row-${m.id}`}
-                                className={`ts-row-click ${isSelected ? "ts-row-selected" : ""}`}
-                                onClick={() => setSelectedMarketId(m.onchainMarketId)}
-                              >
-                                <td>
-                                  <div className="ts-market-cell">
-                                    <div className="ts-market-top">
-                                      <span className="ts-series-chip">{m.seriesLabel}</span>
-                                      <span className="ts-market-title" title={m.title}>
-                                        {m.title}
-                                      </span>
-                                    </div>
-                                    <div className="ts-market-sub mono">
-                                      {m.feeRateBps !== null ? (
-                                        <span>{(m.feeRateBps / 100).toFixed(1)}% fee</span>
-                                      ) : null}
-                                      {m.plannedTradingEnd ? (
-                                        <span>· closes {fmtRelTime(m.plannedTradingEnd, nowMs)}</span>
-                                      ) : null}
-                                    </div>
-                                  </div>
-                                </td>
-
-                                <td className="ts-num mono">
-                                  <span className="ts-pos">{fmtCentsFromPpm(m.bestBidPpm)}</span>
-                                  <span className="ts-muted"> / </span>
-                                  <span className="ts-neg">{fmtCentsFromPpm(m.bestAskPpm)}</span>
-                                </td>
-
-                                <td className="ts-num mono">
-                                  {m.spreadCents !== null ? (
-                                    <span
-                                      className={`ts-badge ${
-                                        m.spreadCents <= 3
-                                          ? "ts-badge-ok"
-                                          : m.spreadCents >= 10
-                                            ? "ts-badge-alert"
-                                            : "ts-badge-neutral"
-                                      }`}
-                                    >
-                                      {m.spreadCents.toFixed(1)}¢
-                                    </span>
-                                  ) : (
-                                    <span className="ts-muted">—</span>
-                                  )}
-                                </td>
-
-                                <td className="ts-num mono">
-                                  {m.impactBuy50Cents !== null ? (
-                                    fmtCents(m.impactBuy50Cents, true)
-                                  ) : (
-                                    <span className="ts-muted">Thin</span>
-                                  )}
-                                </td>
-
-                                <td className="ts-num mono">
-                                  {depthTotal > 0 ? (
-                                    <div className="ts-depth-cell">
-                                      <span>{fmtCompactUsd(depthTotal)}</span>
-                                      <div className="ts-depth-track">
-                                        <div
-                                          className="ts-depth-fill"
-                                          style={{ width: `${depthPct.toFixed(0)}%` }}
-                                        />
-                                      </div>
-                                    </div>
-                                  ) : (
-                                    <span className="ts-muted">—</span>
-                                  )}
-                                </td>
-
-                                <td className="ts-num mono">
-                                  {m.openInterestUsd > 0 ? (
-                                    <strong>{fmtUsd(m.openInterestUsd)}</strong>
-                                  ) : (
-                                    <span className="ts-muted">$0.00</span>
-                                  )}
-                                </td>
-                              </tr>
-                            );
-                          })
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
+              <div className="ts-card">
+                <div className="ts-card-head">
+                  <span className="ts-card-title">
+                    Active Orderbooks ({filteredMarkets.length})
+                  </span>
+                  <span className="ts-card-sub">
+                    Tap any market to open its live depth ladder &amp; impact simulator
+                  </span>
                 </div>
 
-                {selectedMarket ? (
-                  <BookInspector
-                    market={selectedMarket}
-                    onClose={() => setSelectedMarketId(null)}
-                  />
-                ) : null}
+                <div className="ts-table-wrap">
+                  <table className="ts-table">
+                    <thead>
+                      <tr>
+                        <th>Market</th>
+                        <th className="ts-num">Bid / Ask</th>
+                        <th className="ts-num">Spread</th>
+                        <th className="ts-num">$50 Impact</th>
+                        <th className="ts-num">Book Depth</th>
+                        <th className="ts-num">On-Chain OI</th>
+                        <th className="ts-num">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredMarkets.length === 0 ? (
+                        <tr>
+                          <td colSpan={7} className="ts-empty">
+                            No open markets match the current filter.
+                          </td>
+                        </tr>
+                      ) : (
+                        filteredMarkets.map((m) => {
+                          const isSelected =
+                            selectedMarket?.onchainMarketId.toLowerCase() ===
+                            m.onchainMarketId.toLowerCase();
+                          const depthTotal = m.totalBidDepthUsd + m.totalAskDepthUsd;
+                          const depthPct = Math.min(
+                            100,
+                            Math.max(4, (depthTotal / maxMarketDepthUsd) * 100),
+                          );
+                          return (
+                            <tr
+                              key={m.onchainMarketId}
+                              id={`mkt-row-${m.id}`}
+                              className={`ts-row-click ${isSelected ? "ts-row-selected" : ""}`}
+                              onClick={() => setSelectedMarketId(m.onchainMarketId)}
+                            >
+                              <td>
+                                <div className="ts-market-cell">
+                                  <div className="ts-market-top">
+                                    <span className="ts-series-chip">{m.seriesLabel}</span>
+                                    <span className="ts-market-title" title={m.title}>
+                                      {m.title}
+                                    </span>
+                                  </div>
+                                  <div className="ts-market-sub mono">
+                                    {m.feeRateBps !== null ? (
+                                      <span>{(m.feeRateBps / 100).toFixed(1)}% fee</span>
+                                    ) : null}
+                                    {m.plannedTradingEnd ? (
+                                      <span>· closes {fmtRelTime(m.plannedTradingEnd, nowMs)}</span>
+                                    ) : null}
+                                  </div>
+                                </div>
+                              </td>
+
+                              <td className="ts-num mono">
+                                <span className="ts-pos">{fmtCentsFromPpm(m.bestBidPpm)}</span>
+                                <span className="ts-muted"> / </span>
+                                <span className="ts-neg">{fmtCentsFromPpm(m.bestAskPpm)}</span>
+                              </td>
+
+                              <td className="ts-num mono">
+                                {m.spreadCents !== null ? (
+                                  <span
+                                    className={`ts-badge ${
+                                      m.spreadCents <= 3
+                                        ? "ts-badge-ok"
+                                        : m.spreadCents >= 10
+                                          ? "ts-badge-alert"
+                                          : "ts-badge-neutral"
+                                    }`}
+                                  >
+                                    {m.spreadCents.toFixed(1)}¢
+                                  </span>
+                                ) : (
+                                  <span className="ts-muted">—</span>
+                                )}
+                              </td>
+
+                              <td className="ts-num mono">
+                                {m.impactBuy50Cents !== null ? (
+                                  fmtCents(m.impactBuy50Cents, true)
+                                ) : (
+                                  <span className="ts-muted">Thin</span>
+                                )}
+                              </td>
+
+                              <td className="ts-num mono">
+                                {depthTotal > 0 ? (
+                                  <div className="ts-depth-cell">
+                                    <span>{fmtCompactUsd(depthTotal)}</span>
+                                    <div className="ts-depth-track">
+                                      <div
+                                        className="ts-depth-fill"
+                                        style={{ width: `${depthPct.toFixed(0)}%` }}
+                                      />
+                                    </div>
+                                  </div>
+                                ) : (
+                                  <span className="ts-muted">—</span>
+                                )}
+                              </td>
+
+                              <td className="ts-num mono">
+                                {m.openInterestUsd > 0 ? (
+                                  <strong>{fmtUsd(m.openInterestUsd)}</strong>
+                                ) : (
+                                  <span className="ts-muted">$0.00</span>
+                                )}
+                              </td>
+
+                              <td className="ts-num">
+                                <span className="ts-inspect-cue">Simulate ›</span>
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             </>
           ) : null}
@@ -806,7 +671,7 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
           {/* VIEW 2: Settlements & Oracle Verification */}
           {activeTab === "settlements" ? (
             <>
-              <div className="ts-controls-row">
+              <div className="ts-toolbar-top">
                 <div className="ts-pills-scroll" role="group" aria-label="Settlement filter">
                   {(
                     [
@@ -998,7 +863,8 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
 
                     <p className="ts-footnote">
                       Reconciled live on Monad Mainnet (Chain ID 143) via a single atomic Multicall3
-                      batch. Independent community viewer — no API keys or private endpoints used.
+                      batch. Any positive delta reflects unclaimed winning payouts safely held in
+                      the vault until redeemed.
                     </p>
                   </div>
                 </div>
@@ -1118,6 +984,62 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
           ) : null}
         </div>
       </main>
+
+      {/* Floating Bottom Pill Navigation Dock */}
+      <div className="ts-dock-wrap">
+        <nav className="ts-dock" role="tablist" aria-label="TinyScope sections">
+          <button
+            id="tab-liquidity"
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "liquidity"}
+            className={`ts-dock-btn ${activeTab === "liquidity" ? "ts-dock-btn-active" : ""}`}
+            onClick={() => {
+              setActiveTab("liquidity");
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+          >
+            <span className="ts-dock-num mono">01</span>
+            Markets
+          </button>
+
+          <button
+            id="tab-settlements"
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "settlements"}
+            className={`ts-dock-btn ${activeTab === "settlements" ? "ts-dock-btn-active" : ""}`}
+            onClick={() => {
+              setActiveTab("settlements");
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+          >
+            <span className="ts-dock-num mono">02</span>
+            Settlements
+          </button>
+
+          <button
+            id="tab-onchain"
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "onchain"}
+            className={`ts-dock-btn ${activeTab === "onchain" ? "ts-dock-btn-active" : ""}`}
+            onClick={() => {
+              setActiveTab("onchain");
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+          >
+            <span className="ts-dock-num mono">03</span>
+            Solvency
+            {snapshot.onchain.solvent ? <span className="ts-dock-dot" aria-hidden="true" /> : null}
+          </button>
+        </nav>
+      </div>
+
+      {/* Distinct On-Click Orderbook & Impact Simulator Sheet (Per Market) */}
+      {selectedMarket ? (
+        <BookInspector market={selectedMarket} onClose={() => setSelectedMarketId(null)} />
+      ) : null}
     </div>
   );
 }
