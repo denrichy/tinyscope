@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { setCachedSnapshot } from "@/lib/snapshot-store";
@@ -14,6 +15,7 @@ import {
   smoothScrollToTop,
   stopSmoothScrollInertia,
 } from "./SmoothScroll";
+import { StartLab } from "./StartLab";
 import {
   fmtCents,
   fmtCentsFromPpm,
@@ -24,8 +26,8 @@ import {
   fmtUsd,
 } from "./Formatters";
 
-export type TinyScopeView = "home" | "all-markets" | "all-settlements";
-export type ActiveTab = "liquidity" | "settlements" | "onchain";
+export type TinyScopeView = "home" | "all-markets" | "all-settlements" | "start";
+export type ActiveTab = "liquidity" | "settlements" | "onchain" | "start";
 export type SortKey = "oi" | "depth" | "spread-asc" | "spread-desc" | "closing";
 export type SettlementFilter = "all" | "crypto" | "oil" | "sports" | "ties";
 type ThemeMode = "light" | "dark";
@@ -44,8 +46,10 @@ interface TinyScopeAppProps {
 const MARKET_PAGE_SIZE = 15;
 const SETTLEMENT_PAGE_SIZE = 15;
 
+type HeroTab = "liquidity" | "settlements" | "onchain";
+
 const HERO_COPY: Record<
-  ActiveTab,
+  HeroTab,
   { title: string; subtitle: string; eyebrow: string }
 > = {
   liquidity: {
@@ -75,13 +79,22 @@ export function TinyScopeApp({
   initialSort = "oi",
   initialSettlementFilter = "all",
 }: TinyScopeAppProps) {
+  const router = useRouter();
   const isAllMarkets = view === "all-markets";
   const isAllSettlements = view === "all-settlements";
+  const isStartPage = view === "start";
+  const isDirectorySubpage = isAllMarkets || isAllSettlements;
   const isSubpage = view !== "home";
 
   const [snapshot, setSnapshot] = useState<TinyScopeSnapshot>(initialSnapshot);
   const [activeTab, setActiveTab] = useState<ActiveTab>(
-    isAllMarkets ? "liquidity" : isAllSettlements ? "settlements" : initialTab,
+    isAllMarkets
+      ? "liquidity"
+      : isAllSettlements
+        ? "settlements"
+        : isStartPage
+          ? "start"
+          : initialTab,
   );
   const [categoryFilter, setCategoryFilter] = useState<"all" | MarketCategory>(initialCategory);
   const [search, setSearch] = useState(initialSearch);
@@ -104,7 +117,9 @@ export function TinyScopeApp({
     ? "liquidity"
     : isAllSettlements
       ? "settlements"
-      : activeTab;
+      : isStartPage
+        ? "start"
+        : activeTab;
 
   // Keep client snapshot store updated so navigating to /markets or /settlements is instant
   useEffect(() => {
@@ -333,7 +348,8 @@ export function TinyScopeApp({
     }
   }
 
-  const hero = HERO_COPY[currentTab];
+  const heroTab: HeroTab = currentTab === "start" ? "liquidity" : currentTab;
+  const hero = HERO_COPY[heroTab];
 
   return (
     <div className="ts-shell">
@@ -448,7 +464,7 @@ export function TinyScopeApp({
       {/* Main Content Workspace */}
       <main className="ts-main">
         <div className="ts-container ts-stack">
-          {isSubpage ? (
+          {isDirectorySubpage ? (
             /* Minimal Single-Row Subpage Header (/markets or /settlements) */
             <section
               className="ts-subpage-bar ts-mount-reveal"
@@ -508,12 +524,12 @@ export function TinyScopeApp({
                 {refreshing ? "Refreshing" : "Refresh"}
               </button>
             </section>
-          ) : (
+          ) : currentTab === "start" ? null : (
             <>
               {/* Merged Tall Halftone WebGL Hero Card (Title + Description + Refresh) */}
               <div className="ts-mount-hero">
                 <HalftoneHeroCard
-                  mood={currentTab}
+                  mood={heroTab}
                   eyebrow={hero.eyebrow}
                   title={hero.title}
                   description={hero.subtitle}
@@ -1234,6 +1250,26 @@ export function TinyScopeApp({
               </ScrollReveal>
             </div>
           ) : null}
+
+          {/* VIEW 4: Interactive Beginner Start Lab (/start & 04 Start Tab) */}
+          {currentTab === "start" ? (
+            <div key={`tab-start-${view}`} className="ts-tab-stage">
+              <StartLab
+                snapshot={snapshot}
+                nowMs={nowMs}
+                onJumpToTab={(target) => {
+                  setCachedSnapshot(snapshot);
+                  if (isSubpage) {
+                    stopSmoothScrollInertia();
+                    router.push(target === "liquidity" ? "/" : `/?tab=${target}`);
+                  } else {
+                    setActiveTab(target);
+                    smoothScrollToTop();
+                  }
+                }}
+              />
+            </div>
+          ) : null}
         </div>
       </main>
 
@@ -1243,7 +1279,7 @@ export function TinyScopeApp({
           {isSubpage && !isAllMarkets ? (
             <Link
               id="tab-liquidity"
-              href="/markets"
+              href={isStartPage ? "/" : "/markets"}
               className="ts-dock-btn"
               onClick={() => {
                 setCachedSnapshot(snapshot);
@@ -1273,7 +1309,7 @@ export function TinyScopeApp({
           {isSubpage && !isAllSettlements ? (
             <Link
               id="tab-settlements"
-              href="/settlements"
+              href={isStartPage ? "/?tab=settlements" : "/settlements"}
               className="ts-dock-btn"
               onClick={() => {
                 setCachedSnapshot(snapshot);
@@ -1329,6 +1365,36 @@ export function TinyScopeApp({
               <span className="ts-dock-num mono">03</span>
               Solvency
               {snapshot.onchain.solvent ? <span className="ts-dock-dot" aria-hidden="true" /> : null}
+            </button>
+          )}
+
+          {isSubpage && !isStartPage ? (
+            <Link
+              id="tab-start"
+              href="/start"
+              className="ts-dock-btn"
+              onClick={() => {
+                setCachedSnapshot(snapshot);
+                stopSmoothScrollInertia();
+              }}
+            >
+              <span className="ts-dock-num mono">04</span>
+              Start
+            </Link>
+          ) : (
+            <button
+              id="tab-start"
+              type="button"
+              role="tab"
+              aria-selected={currentTab === "start"}
+              className={`ts-dock-btn ${currentTab === "start" ? "ts-dock-btn-active" : ""}`}
+              onClick={() => {
+                if (!isSubpage) setActiveTab("start");
+                smoothScrollToTop();
+              }}
+            >
+              <span className="ts-dock-num mono">04</span>
+              Start
             </button>
           )}
         </nav>

@@ -12,7 +12,7 @@ import {
 } from "./TinyScopeApp";
 
 interface AllViewPageProps {
-  mode: "all-markets" | "all-settlements";
+  mode: "all-markets" | "all-settlements" | "start";
 }
 
 const VALID_CATEGORIES = new Set<MarketCategory>([
@@ -44,6 +44,7 @@ const VALID_SETTLEMENT_FILTERS = new Set<SettlementFilter>([
 
 export function AllViewSkeleton({ mode }: AllViewPageProps) {
   const isMarkets = mode === "all-markets";
+  const isStart = mode === "start";
   return (
     <div className="ts-shell">
       <header className="ts-topbar">
@@ -58,27 +59,31 @@ export function AllViewSkeleton({ mode }: AllViewPageProps) {
       </header>
       <main className="ts-main">
         <div className="ts-container ts-stack">
-          <section className="ts-subpage-bar">
-            <div className="ts-subpage-left">
-              <Link href="/" className="ts-back-icon-btn" aria-label="Back">
-                <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                  <path
-                    d="M12.5 8H3.5M7.25 4.25L3.5 8L7.25 11.75"
-                    stroke="currentColor"
-                    strokeWidth="1.65"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              </Link>
-              <h1 className="ts-subpage-title">
-                {isMarkets ? "All markets" : "All settlements"}
-              </h1>
-            </div>
-          </section>
+          {!isStart ? (
+            <section className="ts-subpage-bar">
+              <div className="ts-subpage-left">
+                <Link href="/" className="ts-back-icon-btn" aria-label="Back">
+                  <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <path
+                      d="M12.5 8H3.5M7.25 4.25L3.5 8L7.25 11.75"
+                      stroke="currentColor"
+                      strokeWidth="1.65"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </Link>
+                <h1 className="ts-subpage-title">
+                  {isMarkets ? "All markets" : "All settlements"}
+                </h1>
+              </div>
+            </section>
+          ) : (
+            <div className="ts-skeleton-hero" aria-busy="true" />
+          )}
 
           <div className="ts-card ts-skeleton-card" aria-busy="true">
-            {Array.from({ length: 10 }).map((_, idx) => (
+            {Array.from({ length: isStart ? 6 : 10 }).map((_, idx) => (
               <div key={idx} className="ts-skeleton-row" />
             ))}
           </div>

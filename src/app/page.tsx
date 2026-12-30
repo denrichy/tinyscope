@@ -10,7 +10,9 @@ interface HomePageProps {
 export default async function HomePage({ searchParams }: HomePageProps) {
   const params = await searchParams;
   const initialTab: ActiveTab =
-    params.tab === "settlements" || params.tab === "onchain" ? params.tab : "liquidity";
+    params.tab === "settlements" || params.tab === "onchain" || params.tab === "start"
+      ? params.tab
+      : "liquidity";
   const initialSnapshot = await getTinyScopeSnapshot();
   return <TinyScopeApp initialSnapshot={initialSnapshot} initialTab={initialTab} />;
 }
