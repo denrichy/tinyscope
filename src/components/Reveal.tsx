@@ -40,7 +40,7 @@ export function ScrollReveal({
     const observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
-          if (entry.isIntersecting) {
+          if (entry.isIntersecting || entry.boundingClientRect.bottom <= 0) {
             setRevealed(true);
             observer.unobserve(entry.target);
           }
@@ -48,7 +48,7 @@ export function ScrollReveal({
       },
       {
         threshold: 0.01,
-        rootMargin: "0px 0px 16px 0px",
+        rootMargin: "0px 0px -8px 0px",
       },
     );
 
@@ -75,7 +75,7 @@ export function ScrollReveal({
 
 /**
  * Observes all `[data-row-reveal]` elements inside a container (such as a tbody)
- * and smoothly reveals each row with a subtle stagger as it scrolls into view.
+ * and smoothly reveals each row with a deliberate, unhurried stagger as it enters view.
  */
 export function useRowScrollReveal(
   containerRef: React.RefObject<HTMLElement | null>,
@@ -103,20 +103,22 @@ export function useRowScrollReveal(
       (entries) => {
         let batchIdx = 0;
         for (const entry of entries) {
-          if (!entry.isIntersecting) continue;
           const el = entry.target as HTMLElement;
+          const passedAbove = entry.boundingClientRect.bottom <= 0;
+          if (!entry.isIntersecting && !passedAbove) continue;
+
           if (el.dataset.revealed !== "true") {
-            const delay = Math.min(batchIdx * 26, 220);
+            const delay = passedAbove ? 0 : Math.min(batchIdx * 55, 440);
             el.style.setProperty("--row-delay", `${delay}ms`);
             el.dataset.revealed = "true";
-            batchIdx += 1;
+            if (!passedAbove) batchIdx += 1;
           }
           observer.unobserve(el);
         }
       },
       {
         threshold: 0.01,
-        rootMargin: "0px 0px 16px 0px",
+        rootMargin: "0px 0px -8px 0px",
       },
     );
 

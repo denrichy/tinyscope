@@ -1,12 +1,19 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
+import { setCachedSnapshot } from "@/lib/snapshot-store";
 import type { MarketCategory, MarketRow, TinyScopeSnapshot } from "@/lib/types";
 import { BookInspector } from "./BookInspector";
 import { HalftoneHeroCard } from "./HalftoneHeroCard";
 import { ScrollReveal, useRowScrollReveal } from "./Reveal";
-import { SmoothScroll, smoothScrollToTop } from "./SmoothScroll";
+import {
+  SmoothScroll,
+  refreshSmoothScroll,
+  smoothScrollToTop,
+  stopSmoothScrollInertia,
+} from "./SmoothScroll";
 import {
   fmtCents,
   fmtCentsFromPpm,
@@ -17,14 +24,22 @@ import {
   fmtUsd,
 } from "./Formatters";
 
+export type TinyScopeView = "home" | "all-markets" | "all-settlements";
+export type ActiveTab = "liquidity" | "settlements" | "onchain";
+export type SortKey = "oi" | "depth" | "spread-asc" | "spread-desc" | "closing";
+export type SettlementFilter = "all" | "crypto" | "oil" | "sports" | "ties";
+type ThemeMode = "light" | "dark";
+
 interface TinyScopeAppProps {
   initialSnapshot: TinyScopeSnapshot;
+  view?: TinyScopeView;
+  initialTab?: ActiveTab;
+  initialCategory?: "all" | MarketCategory;
+  initialSearch?: string;
+  initialQuotedOnly?: boolean;
+  initialSort?: SortKey;
+  initialSettlementFilter?: SettlementFilter;
 }
-
-type ActiveTab = "liquidity" | "settlements" | "onchain";
-type SortKey = "oi" | "depth" | "spread-asc" | "spread-desc" | "closing";
-type SettlementFilter = "all" | "crypto" | "oil" | "sports" | "ties";
-type ThemeMode = "light" | "dark";
 
 const MARKET_PAGE_SIZE = 15;
 const SETTLEMENT_PAGE_SIZE = 15;
@@ -50,17 +65,31 @@ const HERO_COPY: Record<
   },
 };
 
-export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
+export function TinyScopeApp({
+  initialSnapshot,
+  view = "home",
+  initialTab = "liquidity",
+  initialCategory = "all",
+  initialSearch = "",
+  initialQuotedOnly = false,
+  initialSort = "oi",
+  initialSettlementFilter = "all",
+}: TinyScopeAppProps) {
+  const isAllMarkets = view === "all-markets";
+  const isAllSettlements = view === "all-settlements";
+  const isSubpage = view !== "home";
+
   const [snapshot, setSnapshot] = useState<TinyScopeSnapshot>(initialSnapshot);
-  const [activeTab, setActiveTab] = useState<ActiveTab>("liquidity");
-  const [categoryFilter, setCategoryFilter] = useState<"all" | MarketCategory>("all");
-  const [search, setSearch] = useState("");
-  const [quotedOnly, setQuotedOnly] = useState(false);
-  const [sortBy, setSortBy] = useState<SortKey>("oi");
-  const [visibleMarketsCount, setVisibleMarketsCount] = useState(MARKET_PAGE_SIZE);
+  const [activeTab, setActiveTab] = useState<ActiveTab>(
+    isAllMarkets ? "liquidity" : isAllSettlements ? "settlements" : initialTab,
+  );
+  const [categoryFilter, setCategoryFilter] = useState<"all" | MarketCategory>(initialCategory);
+  const [search, setSearch] = useState(initialSearch);
+  const [quotedOnly, setQuotedOnly] = useState(initialQuotedOnly);
+  const [sortBy, setSortBy] = useState<SortKey>(initialSort);
   const [selectedMarketId, setSelectedMarketId] = useState<string | null>(null);
-  const [settlementFilter, setSettlementFilter] = useState<SettlementFilter>("all");
-  const [visibleSettlementsCount, setVisibleSettlementsCount] = useState(SETTLEMENT_PAGE_SIZE);
+  const [settlementFilter, setSettlementFilter] =
+    useState<SettlementFilter>(initialSettlementFilter);
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshError, setRefreshError] = useState<string | null>(null);
@@ -70,6 +99,17 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
 
   const marketsBodyRef = useRef<HTMLTableSectionElement | null>(null);
   const settlementsBodyRef = useRef<HTMLTableSectionElement | null>(null);
+
+  const currentTab: ActiveTab = isAllMarkets
+    ? "liquidity"
+    : isAllSettlements
+      ? "settlements"
+      : activeTab;
+
+  // Keep client snapshot store updated so navigating to /markets or /settlements is instant
+  useEffect(() => {
+    setCachedSnapshot(snapshot);
+  }, [snapshot]);
 
   // Sync saved theme preference cleanly after hydration
   useEffect(() => {
@@ -107,6 +147,7 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const next = (await res.json()) as TinyScopeSnapshot;
+      setCachedSnapshot(next);
       setSnapshot(next);
       setRefreshError(null);
     } catch (e) {
@@ -232,31 +273,49 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
   }, [snapshot.settlements, settlementFilter]);
 
   const visibleMarkets = useMemo(
-    () => filteredMarkets.slice(0, visibleMarketsCount),
-    [filteredMarkets, visibleMarketsCount],
+    () => (isAllMarkets ? filteredMarkets : filteredMarkets.slice(0, MARKET_PAGE_SIZE)),
+    [filteredMarkets, isAllMarkets],
   );
-
-  const remainingMarkets = Math.max(0, filteredMarkets.length - visibleMarkets.length);
 
   const visibleSettlements = useMemo(
-    () => filteredSettlements.slice(0, visibleSettlementsCount),
-    [filteredSettlements, visibleSettlementsCount],
+    () =>
+      isAllSettlements ? filteredSettlements : filteredSettlements.slice(0, SETTLEMENT_PAGE_SIZE),
+    [filteredSettlements, isAllSettlements],
   );
 
-  const remainingSettlements = Math.max(0, filteredSettlements.length - visibleSettlements.length);
-
   const visibleMarketsKey = useMemo(
-    () => `${activeTab}:${visibleMarkets.map((m) => m.onchainMarketId).join(",")}`,
-    [activeTab, visibleMarkets],
+    () => `${view}:${currentTab}:${visibleMarkets.map((m) => m.onchainMarketId).join(",")}`,
+    [view, currentTab, visibleMarkets],
   );
 
   const visibleSettlementsKey = useMemo(
-    () => `${activeTab}:${visibleSettlements.map((s) => s.slug).join(",")}`,
-    [activeTab, visibleSettlements],
+    () => `${view}:${currentTab}:${visibleSettlements.map((s) => s.slug).join(",")}`,
+    [view, currentTab, visibleSettlements],
   );
 
   useRowScrollReveal(marketsBodyRef, visibleMarketsKey);
   useRowScrollReveal(settlementsBodyRef, visibleSettlementsKey);
+
+  // Keep smooth scroll dimensions fresh whenever table size or active tab changes
+  useEffect(() => {
+    const id = window.requestAnimationFrame(() => refreshSmoothScroll());
+    return () => window.cancelAnimationFrame(id);
+  }, [visibleMarketsKey, visibleSettlementsKey, currentTab]);
+
+  const allMarketsHref = useMemo(() => {
+    const params = new URLSearchParams();
+    if (categoryFilter !== "all") params.set("category", categoryFilter);
+    if (search.trim()) params.set("q", search.trim());
+    if (quotedOnly) params.set("quoted", "1");
+    if (sortBy !== "oi") params.set("sort", sortBy);
+    const qs = params.toString();
+    return qs ? `/markets?${qs}` : "/markets";
+  }, [categoryFilter, search, quotedOnly, sortBy]);
+
+  const allSettlementsHref = useMemo(() => {
+    if (settlementFilter === "all") return "/settlements";
+    return `/settlements?filter=${encodeURIComponent(settlementFilter)}`;
+  }, [settlementFilter]);
 
   const topOiMarkets = useMemo(() => {
     return [...snapshot.markets]
@@ -274,7 +333,7 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
     }
   }
 
-  const hero = HERO_COPY[activeTab];
+  const hero = HERO_COPY[currentTab];
 
   return (
     <div className="ts-shell">
@@ -283,7 +342,26 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
       <header className="ts-topbar">
         <div className="ts-container ts-topbar-inner">
           <div className="ts-brand-wrap">
-            <span className="ts-wordmark">TinyScope</span>
+            {isSubpage ? (
+              <Link
+                href="/"
+                className="ts-wordmark"
+                onClick={() => {
+                  setCachedSnapshot(snapshot);
+                  stopSmoothScrollInertia();
+                }}
+              >
+                TinyScope
+              </Link>
+            ) : (
+              <button
+                type="button"
+                className="ts-wordmark ts-wordmark-btn"
+                onClick={() => smoothScrollToTop()}
+              >
+                TinyScope
+              </button>
+            )}
             <span className="ts-brand-meta mono">
               Monad #{snapshot.onchain.blockNumber.toLocaleString("en-US")}
             </span>
@@ -370,111 +448,209 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
       {/* Main Content Workspace */}
       <main className="ts-main">
         <div className="ts-container ts-stack">
-          {/* Merged Tall Halftone WebGL Hero Card (Title + Description + Refresh) */}
-          <div className="ts-mount-hero">
-            <HalftoneHeroCard
-              mood={activeTab}
-              eyebrow={hero.eyebrow}
-              title={hero.title}
-              description={hero.subtitle}
-              autoRefresh={autoRefresh}
-              refreshing={refreshing}
-              refreshError={refreshError}
-              updatedLabel={fmtRelTime(snapshot.generatedAt, nowMs)}
-              onToggleAuto={() => setAutoRefresh((v) => !v)}
-              onRefresh={() => void fetchLatest(true)}
-            />
-          </div>
-
-          {/* 4 Bento Metric Cards (4x1 Desktop, Compact 2x2 Mobile) */}
-          <section className="ts-bento-grid" aria-label="Exchange summary">
-            <div
-              className="ts-stat-card ts-mount-reveal"
-              style={{ "--enter-delay": "70ms" } as CSSProperties}
+          {isSubpage ? (
+            /* Compact Full-Directory Subpage Header (/markets or /settlements) */
+            <section
+              className="ts-subpage-head ts-mount-reveal"
+              style={{ "--enter-delay": "0ms" } as CSSProperties}
+              aria-label={isAllMarkets ? "All markets directory" : "All settlements ledger"}
             >
-              <div className="ts-stat-top">
-                <span className="ts-stat-label">Book Depth</span>
-                <span className="ts-badge ts-badge-neutral mono">
-                  {snapshot.totals.quotedMarkets}/{snapshot.totals.openMarkets}
-                </span>
-              </div>
-              <div className="ts-stat-value mono">
-                {fmtCompactUsd(snapshot.totals.totalBookDepthUsd)}
-              </div>
-              <div className="ts-stat-sub">Two-sided resting depth</div>
-            </div>
-
-            <div
-              className="ts-stat-card ts-mount-reveal"
-              style={{ "--enter-delay": "125ms" } as CSSProperties}
-            >
-              <div className="ts-stat-top">
-                <span className="ts-stat-label">Spread</span>
-                {tightestSpread !== null ? (
-                  <span className="ts-badge ts-badge-ok mono">
-                    Min {tightestSpread.toFixed(1)}¢
-                  </span>
-                ) : null}
-              </div>
-              <div className="ts-stat-value mono">
-                {snapshot.totals.medianSpreadCents !== null
-                  ? `${snapshot.totals.medianSpreadCents.toFixed(1)}¢`
-                  : "—"}
-              </div>
-              <div className="ts-stat-sub">Median · Crypto, Oil, Sports</div>
-            </div>
-
-            <div
-              className="ts-stat-card ts-mount-reveal"
-              style={{ "--enter-delay": "180ms" } as CSSProperties}
-            >
-              <div className="ts-stat-top">
-                <span className="ts-stat-label">Oracle Finality</span>
-                <span className="ts-badge ts-badge-ok mono">
-                  {snapshot.totals.verifiedSettlements}/{snapshot.totals.totalSettlements}
-                </span>
-              </div>
-              <div className="ts-stat-value mono">
-                {snapshot.totals.medianResolutionSec !== null
-                  ? `${snapshot.totals.medianResolutionSec.toFixed(1)}s`
-                  : "—"}
-              </div>
-              <div className="ts-stat-sub">Verified on-chain settle</div>
-            </div>
-
-            <div
-              className="ts-stat-card ts-mount-reveal"
-              style={{ "--enter-delay": "235ms" } as CSSProperties}
-            >
-              <div className="ts-stat-top">
-                <span className="ts-stat-label">Vault Solvency</span>
-                <span
-                  className={`ts-badge ${
-                    snapshot.onchain.solvent ? "ts-badge-ok" : "ts-badge-alert"
-                  }`}
+              <div className="ts-subpage-nav">
+                <Link
+                  id="subpage-back-link"
+                  href={isAllSettlements ? "/?tab=settlements" : "/"}
+                  className="ts-back-link"
+                  onClick={() => {
+                    setCachedSnapshot(snapshot);
+                    stopSmoothScrollInertia();
+                  }}
                 >
-                  {Math.abs(snapshot.onchain.solvencyDeltaUsd) < 0.01
-                    ? "1:1 Exact"
-                    : snapshot.onchain.solvent
-                      ? "Solvent"
-                      : "Deficit"}
+                  <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <path
+                      d="M12.5 8H3.5M7.25 4.25L3.5 8L7.25 11.75"
+                      stroke="currentColor"
+                      strokeWidth="1.6"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                  Overview
+                </Link>
+                <span className="ts-subpage-eyebrow mono">
+                  {isAllMarkets
+                    ? "PUBLIC MICROSTRUCTURE · FULL DIRECTORY"
+                    : "ORACLE VERIFICATION · FULL LEDGER"}
                 </span>
               </div>
-              <div className="ts-stat-value">
-                {snapshot.onchain.solvent ? "100% Backed" : "Check Vault"}
+
+              <div className="ts-subpage-row">
+                <div className="ts-subpage-copy">
+                  <div className="ts-subpage-title-line">
+                    <h1 className="ts-subpage-title">
+                      {isAllMarkets ? "All active markets" : "All verified settlements"}
+                    </h1>
+                    <span className="ts-badge ts-badge-neutral mono">
+                      {isAllMarkets
+                        ? `${filteredMarkets.length} of ${snapshot.totals.openMarkets}`
+                        : `${filteredSettlements.length} of ${snapshot.totals.totalSettlements}`}
+                    </span>
+                  </div>
+                  <p className="ts-subpage-desc">
+                    {isAllMarkets
+                      ? "Every open Tiny Exchange orderbook with live spreads, depth, and fee-adjusted impact."
+                      : "Every recent settlement recomputed from raw oracle prices and official final scores."}
+                  </p>
+                </div>
+
+                <div className="ts-subpage-actions">
+                  <span className="ts-subpage-updated mono">
+                    {refreshError ? refreshError : `Updated ${fmtRelTime(snapshot.generatedAt, nowMs)}`}
+                  </span>
+                  <button
+                    id="toggle-auto-refresh-btn"
+                    type="button"
+                    className={`ts-chip-toggle ${autoRefresh ? "ts-chip-toggle-active" : ""}`}
+                    onClick={() => setAutoRefresh((v) => !v)}
+                  >
+                    {autoRefresh ? "Auto 15s" : "Auto off"}
+                  </button>
+                  <button
+                    id="manual-refresh-btn"
+                    type="button"
+                    className="ts-subpage-refresh-btn"
+                    disabled={refreshing}
+                    onClick={() => void fetchLatest(true)}
+                  >
+                    <svg
+                      width="13"
+                      height="13"
+                      viewBox="0 0 16 16"
+                      fill="none"
+                      className={refreshing ? "ts-spinning" : ""}
+                      aria-hidden="true"
+                    >
+                      <path
+                        d="M13.5 8A5.5 5.5 0 1 1 11.9 4.1M13.5 2.5V5.5H10.5"
+                        stroke="currentColor"
+                        strokeWidth="1.6"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                    {refreshing ? "Refreshing" : "Refresh"}
+                  </button>
+                </div>
               </div>
-              <div className="ts-stat-sub mono">
-                Vault · {fmtSignedUsd(snapshot.onchain.solvencyDeltaUsd, 2)} delta
+            </section>
+          ) : (
+            <>
+              {/* Merged Tall Halftone WebGL Hero Card (Title + Description + Refresh) */}
+              <div className="ts-mount-hero">
+                <HalftoneHeroCard
+                  mood={currentTab}
+                  eyebrow={hero.eyebrow}
+                  title={hero.title}
+                  description={hero.subtitle}
+                  autoRefresh={autoRefresh}
+                  refreshing={refreshing}
+                  refreshError={refreshError}
+                  updatedLabel={fmtRelTime(snapshot.generatedAt, nowMs)}
+                  onToggleAuto={() => setAutoRefresh((v) => !v)}
+                  onRefresh={() => void fetchLatest(true)}
+                />
               </div>
-            </div>
-          </section>
+
+              {/* 4 Bento Metric Cards (4x1 Desktop, Compact 2x2 Mobile) */}
+              <section className="ts-bento-grid" aria-label="Exchange summary">
+                <div
+                  className="ts-stat-card ts-mount-reveal"
+                  style={{ "--enter-delay": "140ms" } as CSSProperties}
+                >
+                  <div className="ts-stat-top">
+                    <span className="ts-stat-label">Book Depth</span>
+                    <span className="ts-badge ts-badge-neutral mono">
+                      {snapshot.totals.quotedMarkets}/{snapshot.totals.openMarkets}
+                    </span>
+                  </div>
+                  <div className="ts-stat-value mono">
+                    {fmtCompactUsd(snapshot.totals.totalBookDepthUsd)}
+                  </div>
+                  <div className="ts-stat-sub">Two-sided resting depth</div>
+                </div>
+
+                <div
+                  className="ts-stat-card ts-mount-reveal"
+                  style={{ "--enter-delay": "250ms" } as CSSProperties}
+                >
+                  <div className="ts-stat-top">
+                    <span className="ts-stat-label">Spread</span>
+                    {tightestSpread !== null ? (
+                      <span className="ts-badge ts-badge-ok mono">
+                        Min {tightestSpread.toFixed(1)}¢
+                      </span>
+                    ) : null}
+                  </div>
+                  <div className="ts-stat-value mono">
+                    {snapshot.totals.medianSpreadCents !== null
+                      ? `${snapshot.totals.medianSpreadCents.toFixed(1)}¢`
+                      : "—"}
+                  </div>
+                  <div className="ts-stat-sub">Median · Crypto, Oil, Sports</div>
+                </div>
+
+                <div
+                  className="ts-stat-card ts-mount-reveal"
+                  style={{ "--enter-delay": "360ms" } as CSSProperties}
+                >
+                  <div className="ts-stat-top">
+                    <span className="ts-stat-label">Oracle Finality</span>
+                    <span className="ts-badge ts-badge-ok mono">
+                      {snapshot.totals.verifiedSettlements}/{snapshot.totals.totalSettlements}
+                    </span>
+                  </div>
+                  <div className="ts-stat-value mono">
+                    {snapshot.totals.medianResolutionSec !== null
+                      ? `${snapshot.totals.medianResolutionSec.toFixed(1)}s`
+                      : "—"}
+                  </div>
+                  <div className="ts-stat-sub">Verified on-chain settle</div>
+                </div>
+
+                <div
+                  className="ts-stat-card ts-mount-reveal"
+                  style={{ "--enter-delay": "470ms" } as CSSProperties}
+                >
+                  <div className="ts-stat-top">
+                    <span className="ts-stat-label">Vault Solvency</span>
+                    <span
+                      className={`ts-badge ${
+                        snapshot.onchain.solvent ? "ts-badge-ok" : "ts-badge-alert"
+                      }`}
+                    >
+                      {Math.abs(snapshot.onchain.solvencyDeltaUsd) < 0.01
+                        ? "1:1 Exact"
+                        : snapshot.onchain.solvent
+                          ? "Solvent"
+                          : "Deficit"}
+                    </span>
+                  </div>
+                  <div className="ts-stat-value">
+                    {snapshot.onchain.solvent ? "100% Backed" : "Check Vault"}
+                  </div>
+                  <div className="ts-stat-sub mono">
+                    Vault · {fmtSignedUsd(snapshot.onchain.solvencyDeltaUsd, 2)} delta
+                  </div>
+                </div>
+              </section>
+            </>
+          )}
 
           {/* VIEW 1: Markets & Liquidity (100% Full Width; Click Any Row Opens Distinct Drawer!) */}
-          {activeTab === "liquidity" ? (
-            <div key="tab-liquidity" className="ts-tab-stage">
+          {currentTab === "liquidity" ? (
+            <div key={`tab-liquidity-${view}`} className="ts-tab-stage">
               <div
                 className="ts-toolbar ts-mount-reveal"
-                style={{ "--enter-delay": "220ms" } as CSSProperties}
+                style={{ "--enter-delay": isSubpage ? "160ms" : "420ms" } as CSSProperties}
               >
                 <div className="ts-toolbar-top">
                   <div className="ts-search-wrap">
@@ -493,10 +669,7 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
                       id="market-search-input"
                       type="search"
                       value={search}
-                      onChange={(e) => {
-                        setSearch(e.target.value);
-                        setVisibleMarketsCount(MARKET_PAGE_SIZE);
-                      }}
+                      onChange={(e) => setSearch(e.target.value)}
                       placeholder="Search ticker, team, or slug…"
                       className="ts-search-input"
                       aria-label="Filter markets"
@@ -508,10 +681,7 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
                       id="toggle-quoted-only"
                       type="button"
                       className={`ts-chip-toggle ${quotedOnly ? "ts-chip-toggle-active" : ""}`}
-                      onClick={() => {
-                        setQuotedOnly((v) => !v);
-                        setVisibleMarketsCount(MARKET_PAGE_SIZE);
-                      }}
+                      onClick={() => setQuotedOnly((v) => !v)}
                     >
                       {quotedOnly ? "Live books: ON" : "Live books only"}
                     </button>
@@ -519,10 +689,7 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
                     <select
                       id="market-sort-select"
                       value={sortBy}
-                      onChange={(e) => {
-                        setSortBy(e.target.value as SortKey);
-                        setVisibleMarketsCount(MARKET_PAGE_SIZE);
-                      }}
+                      onChange={(e) => setSortBy(e.target.value as SortKey)}
                       className="ts-select"
                       aria-label="Sort markets"
                     >
@@ -540,10 +707,7 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
                     id="cat-filter-all"
                     type="button"
                     className={`ts-cat-pill ${categoryFilter === "all" ? "ts-cat-pill-active" : ""}`}
-                    onClick={() => {
-                      setCategoryFilter("all");
-                      setVisibleMarketsCount(MARKET_PAGE_SIZE);
-                    }}
+                    onClick={() => setCategoryFilter("all")}
                   >
                     All
                     <span className="ts-cat-pill-meta mono">{snapshot.totals.openMarkets}</span>
@@ -557,10 +721,9 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
                       className={`ts-cat-pill ${
                         categoryFilter === r.category ? "ts-cat-pill-active" : ""
                       }`}
-                      onClick={() => {
-                        setCategoryFilter((prev) => (prev === r.category ? "all" : r.category));
-                        setVisibleMarketsCount(MARKET_PAGE_SIZE);
-                      }}
+                      onClick={() =>
+                        setCategoryFilter((prev) => (prev === r.category ? "all" : r.category))
+                      }
                     >
                       {r.label}
                       <span className="ts-cat-pill-meta mono">
@@ -573,7 +736,7 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
 
               <div
                 className="ts-card ts-mount-reveal"
-                style={{ "--enter-delay": "270ms" } as CSSProperties}
+                style={{ "--enter-delay": isSubpage ? "280ms" : "540ms" } as CSSProperties}
               >
                 <div className="ts-card-head">
                   <span className="ts-card-title">
@@ -714,55 +877,32 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
                   </table>
                 </div>
 
-                {filteredMarkets.length > MARKET_PAGE_SIZE ? (
+                {!isAllMarkets && filteredMarkets.length > MARKET_PAGE_SIZE ? (
                   <div className="ts-table-more-bar">
                     <span className="ts-table-more-meta mono">
                       Showing {visibleMarkets.length} of {filteredMarkets.length} markets
                     </span>
-                    {remainingMarkets > 0 ? (
-                      <button
-                        id="markets-see-more-btn"
-                        type="button"
-                        className="ts-see-more-btn"
-                        onClick={() =>
-                          setVisibleMarketsCount((prev) =>
-                            Math.min(filteredMarkets.length, prev + MARKET_PAGE_SIZE),
-                          )
-                        }
-                      >
-                        See more
-                        <span className="ts-see-more-count mono">
-                          +{Math.min(MARKET_PAGE_SIZE, remainingMarkets)}
-                        </span>
-                        <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                          <path
-                            d="M4 6.25L8 10.25L12 6.25"
-                            stroke="currentColor"
-                            strokeWidth="1.6"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                          />
-                        </svg>
-                      </button>
-                    ) : (
-                      <button
-                        id="markets-show-less-btn"
-                        type="button"
-                        className="ts-see-more-btn"
-                        onClick={() => setVisibleMarketsCount(MARKET_PAGE_SIZE)}
-                      >
-                        Show less
-                        <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                          <path
-                            d="M4 9.75L8 5.75L12 9.75"
-                            stroke="currentColor"
-                            strokeWidth="1.6"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                          />
-                        </svg>
-                      </button>
-                    )}
+                    <Link
+                      id="markets-view-all-link"
+                      href={allMarketsHref}
+                      className="ts-see-more-btn"
+                      onClick={() => {
+                        setCachedSnapshot(snapshot);
+                        stopSmoothScrollInertia();
+                      }}
+                    >
+                      View all markets
+                      <span className="ts-see-more-count mono">{filteredMarkets.length}</span>
+                      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                        <path
+                          d="M3.5 8H12.5M8.75 4.25L12.5 8L8.75 11.75"
+                          stroke="currentColor"
+                          strokeWidth="1.6"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                    </Link>
                   </div>
                 ) : null}
               </div>
@@ -770,9 +910,12 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
           ) : null}
 
           {/* VIEW 2: Settlements & Oracle Verification */}
-          {activeTab === "settlements" ? (
-            <div key="tab-settlements" className="ts-tab-stage">
-              <div className="ts-toolbar-top">
+          {currentTab === "settlements" ? (
+            <div key={`tab-settlements-${view}`} className="ts-tab-stage">
+              <div
+                className="ts-toolbar-top ts-mount-reveal"
+                style={{ "--enter-delay": isSubpage ? "160ms" : "360ms" } as CSSProperties}
+              >
                 <div className="ts-pills-scroll" role="group" aria-label="Settlement filter">
                   {(
                     [
@@ -790,10 +933,7 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
                       className={`ts-cat-pill ${
                         settlementFilter === val ? "ts-cat-pill-active" : ""
                       }`}
-                      onClick={() => {
-                        setSettlementFilter(val);
-                        setVisibleSettlementsCount(SETTLEMENT_PAGE_SIZE);
-                      }}
+                      onClick={() => setSettlementFilter(val)}
                     >
                       {lbl}
                     </button>
@@ -804,7 +944,10 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
                 </span>
               </div>
 
-              <div className="ts-card">
+              <div
+                className="ts-card ts-mount-reveal"
+                style={{ "--enter-delay": isSubpage ? "280ms" : "480ms" } as CSSProperties}
+              >
                 <div className="ts-table-wrap">
                   <table className="ts-table">
                     <thead>
@@ -907,55 +1050,32 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
                   </table>
                 </div>
 
-                {filteredSettlements.length > SETTLEMENT_PAGE_SIZE ? (
+                {!isAllSettlements && filteredSettlements.length > SETTLEMENT_PAGE_SIZE ? (
                   <div className="ts-table-more-bar">
                     <span className="ts-table-more-meta mono">
                       Showing {visibleSettlements.length} of {filteredSettlements.length} settlements
                     </span>
-                    {remainingSettlements > 0 ? (
-                      <button
-                        id="settlements-see-more-btn"
-                        type="button"
-                        className="ts-see-more-btn"
-                        onClick={() =>
-                          setVisibleSettlementsCount((prev) =>
-                            Math.min(filteredSettlements.length, prev + SETTLEMENT_PAGE_SIZE),
-                          )
-                        }
-                      >
-                        See more
-                        <span className="ts-see-more-count mono">
-                          +{Math.min(SETTLEMENT_PAGE_SIZE, remainingSettlements)}
-                        </span>
-                        <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                          <path
-                            d="M4 6.25L8 10.25L12 6.25"
-                            stroke="currentColor"
-                            strokeWidth="1.6"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                          />
-                        </svg>
-                      </button>
-                    ) : (
-                      <button
-                        id="settlements-show-less-btn"
-                        type="button"
-                        className="ts-see-more-btn"
-                        onClick={() => setVisibleSettlementsCount(SETTLEMENT_PAGE_SIZE)}
-                      >
-                        Show less
-                        <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                          <path
-                            d="M4 9.75L8 5.75L12 9.75"
-                            stroke="currentColor"
-                            strokeWidth="1.6"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                          />
-                        </svg>
-                      </button>
-                    )}
+                    <Link
+                      id="settlements-view-all-link"
+                      href={allSettlementsHref}
+                      className="ts-see-more-btn"
+                      onClick={() => {
+                        setCachedSnapshot(snapshot);
+                        stopSmoothScrollInertia();
+                      }}
+                    >
+                      View all settlements
+                      <span className="ts-see-more-count mono">{filteredSettlements.length}</span>
+                      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                        <path
+                          d="M3.5 8H12.5M8.75 4.25L12.5 8L8.75 11.75"
+                          stroke="currentColor"
+                          strokeWidth="1.6"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                    </Link>
                   </div>
                 ) : null}
               </div>
@@ -963,7 +1083,7 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
           ) : null}
 
           {/* VIEW 3: On-Chain Solvency & Contracts */}
-          {activeTab === "onchain" ? (
+          {currentTab === "onchain" ? (
             <div key="tab-onchain" className="ts-tab-stage">
               <div className="ts-solvency-grid">
                 <ScrollReveal delayMs={0}>
@@ -1027,7 +1147,7 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
                   </div>
                 </ScrollReveal>
 
-                <ScrollReveal delayMs={90}>
+                <ScrollReveal delayMs={160}>
                   <div className="ts-card">
                     <div className="ts-card-head">
                       <span className="ts-card-title">Open Interest Breakdown</span>
@@ -1072,7 +1192,7 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
                 </ScrollReveal>
               </div>
 
-              <ScrollReveal delayMs={60}>
+              <ScrollReveal delayMs={120}>
                 <div className="ts-card">
                   <div className="ts-card-head">
                     <span className="ts-card-title">Monad Mainnet Contract Registry</span>
@@ -1150,51 +1270,97 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
       {/* Floating Bottom Pill Navigation Dock */}
       <div className="ts-dock-wrap">
         <nav className="ts-dock" role="tablist" aria-label="TinyScope sections">
-          <button
-            id="tab-liquidity"
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "liquidity"}
-            className={`ts-dock-btn ${activeTab === "liquidity" ? "ts-dock-btn-active" : ""}`}
-            onClick={() => {
-              setActiveTab("liquidity");
-              smoothScrollToTop();
-            }}
-          >
-            <span className="ts-dock-num mono">01</span>
-            Markets
-          </button>
+          {isSubpage && !isAllMarkets ? (
+            <Link
+              id="tab-liquidity"
+              href="/markets"
+              className="ts-dock-btn"
+              onClick={() => {
+                setCachedSnapshot(snapshot);
+                stopSmoothScrollInertia();
+              }}
+            >
+              <span className="ts-dock-num mono">01</span>
+              Markets
+            </Link>
+          ) : (
+            <button
+              id="tab-liquidity"
+              type="button"
+              role="tab"
+              aria-selected={currentTab === "liquidity"}
+              className={`ts-dock-btn ${currentTab === "liquidity" ? "ts-dock-btn-active" : ""}`}
+              onClick={() => {
+                if (!isSubpage) setActiveTab("liquidity");
+                smoothScrollToTop();
+              }}
+            >
+              <span className="ts-dock-num mono">01</span>
+              Markets
+            </button>
+          )}
 
-          <button
-            id="tab-settlements"
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "settlements"}
-            className={`ts-dock-btn ${activeTab === "settlements" ? "ts-dock-btn-active" : ""}`}
-            onClick={() => {
-              setActiveTab("settlements");
-              smoothScrollToTop();
-            }}
-          >
-            <span className="ts-dock-num mono">02</span>
-            Settlements
-          </button>
+          {isSubpage && !isAllSettlements ? (
+            <Link
+              id="tab-settlements"
+              href="/settlements"
+              className="ts-dock-btn"
+              onClick={() => {
+                setCachedSnapshot(snapshot);
+                stopSmoothScrollInertia();
+              }}
+            >
+              <span className="ts-dock-num mono">02</span>
+              Settlements
+            </Link>
+          ) : (
+            <button
+              id="tab-settlements"
+              type="button"
+              role="tab"
+              aria-selected={currentTab === "settlements"}
+              className={`ts-dock-btn ${currentTab === "settlements" ? "ts-dock-btn-active" : ""}`}
+              onClick={() => {
+                if (!isSubpage) setActiveTab("settlements");
+                smoothScrollToTop();
+              }}
+            >
+              <span className="ts-dock-num mono">02</span>
+              Settlements
+            </button>
+          )}
 
-          <button
-            id="tab-onchain"
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "onchain"}
-            className={`ts-dock-btn ${activeTab === "onchain" ? "ts-dock-btn-active" : ""}`}
-            onClick={() => {
-              setActiveTab("onchain");
-              smoothScrollToTop();
-            }}
-          >
-            <span className="ts-dock-num mono">03</span>
-            Solvency
-            {snapshot.onchain.solvent ? <span className="ts-dock-dot" aria-hidden="true" /> : null}
-          </button>
+          {isSubpage ? (
+            <Link
+              id="tab-onchain"
+              href="/?tab=onchain"
+              className="ts-dock-btn"
+              onClick={() => {
+                setCachedSnapshot(snapshot);
+                stopSmoothScrollInertia();
+              }}
+            >
+              <span className="ts-dock-num mono">03</span>
+              Solvency
+              {snapshot.onchain.solvent ? <span className="ts-dock-dot" aria-hidden="true" /> : null}
+            </Link>
+          ) : (
+            <button
+              id="tab-onchain"
+              type="button"
+              role="tab"
+              aria-selected={currentTab === "onchain"}
+              className={`ts-dock-btn ${currentTab === "onchain" ? "ts-dock-btn-active" : ""}`}
+              onClick={() => {
+                setActiveTab("onchain");
+                smoothScrollToTop();
+              }}
+            >
+              <span className="ts-dock-num mono">03</span>
+              Solvency
+              {snapshot.onchain.solvent ? <span className="ts-dock-dot" aria-hidden="true" /> : null}
+            </button>
+          )}
         </nav>
       </div>
 
