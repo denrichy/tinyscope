@@ -58,20 +58,21 @@ export function AllViewSkeleton({ mode }: AllViewPageProps) {
       </header>
       <main className="ts-main">
         <div className="ts-container ts-stack">
-          <section className="ts-subpage-head">
-            <div className="ts-subpage-nav">
-              <Link href="/" className="ts-back-link">
-                ← Overview
+          <section className="ts-subpage-bar">
+            <div className="ts-subpage-left">
+              <Link href="/" className="ts-back-icon-btn" aria-label="Back">
+                <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path
+                    d="M12.5 8H3.5M7.25 4.25L3.5 8L7.25 11.75"
+                    stroke="currentColor"
+                    strokeWidth="1.65"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
               </Link>
-              <span className="ts-subpage-eyebrow mono">
-                {isMarkets
-                  ? "PUBLIC MICROSTRUCTURE · FULL DIRECTORY"
-                  : "ORACLE VERIFICATION · FULL LEDGER"}
-              </span>
-            </div>
-            <div className="ts-subpage-title-line">
               <h1 className="ts-subpage-title">
-                {isMarkets ? "All active markets" : "All verified settlements"}
+                {isMarkets ? "All markets" : "All settlements"}
               </h1>
             </div>
           </section>

@@ -449,98 +449,64 @@ export function TinyScopeApp({
       <main className="ts-main">
         <div className="ts-container ts-stack">
           {isSubpage ? (
-            /* Compact Full-Directory Subpage Header (/markets or /settlements) */
+            /* Minimal Single-Row Subpage Header (/markets or /settlements) */
             <section
-              className="ts-subpage-head ts-mount-reveal"
+              className="ts-subpage-bar ts-mount-reveal"
               style={{ "--enter-delay": "0ms" } as CSSProperties}
-              aria-label={isAllMarkets ? "All markets directory" : "All settlements ledger"}
+              aria-label={isAllMarkets ? "All markets" : "All settlements"}
             >
-              <div className="ts-subpage-nav">
+              <div className="ts-subpage-left">
                 <Link
                   id="subpage-back-link"
                   href={isAllSettlements ? "/?tab=settlements" : "/"}
-                  className="ts-back-link"
+                  className="ts-back-icon-btn"
+                  aria-label="Back"
                   onClick={() => {
                     setCachedSnapshot(snapshot);
                     stopSmoothScrollInertia();
                   }}
                 >
-                  <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                     <path
                       d="M12.5 8H3.5M7.25 4.25L3.5 8L7.25 11.75"
                       stroke="currentColor"
-                      strokeWidth="1.6"
+                      strokeWidth="1.65"
                       strokeLinecap="round"
                       strokeLinejoin="round"
                     />
                   </svg>
-                  Overview
                 </Link>
-                <span className="ts-subpage-eyebrow mono">
-                  {isAllMarkets
-                    ? "PUBLIC MICROSTRUCTURE · FULL DIRECTORY"
-                    : "ORACLE VERIFICATION · FULL LEDGER"}
-                </span>
+                <h1 className="ts-subpage-title">
+                  {isAllMarkets ? "All markets" : "All settlements"}
+                </h1>
               </div>
 
-              <div className="ts-subpage-row">
-                <div className="ts-subpage-copy">
-                  <div className="ts-subpage-title-line">
-                    <h1 className="ts-subpage-title">
-                      {isAllMarkets ? "All active markets" : "All verified settlements"}
-                    </h1>
-                    <span className="ts-badge ts-badge-neutral mono">
-                      {isAllMarkets
-                        ? `${filteredMarkets.length} of ${snapshot.totals.openMarkets}`
-                        : `${filteredSettlements.length} of ${snapshot.totals.totalSettlements}`}
-                    </span>
-                  </div>
-                  <p className="ts-subpage-desc">
-                    {isAllMarkets
-                      ? "Every open Tiny Exchange orderbook with live spreads, depth, and fee-adjusted impact."
-                      : "Every recent settlement recomputed from raw oracle prices and official final scores."}
-                  </p>
-                </div>
-
-                <div className="ts-subpage-actions">
-                  <span className="ts-subpage-updated mono">
-                    {refreshError ? refreshError : `Updated ${fmtRelTime(snapshot.generatedAt, nowMs)}`}
-                  </span>
-                  <button
-                    id="toggle-auto-refresh-btn"
-                    type="button"
-                    className={`ts-chip-toggle ${autoRefresh ? "ts-chip-toggle-active" : ""}`}
-                    onClick={() => setAutoRefresh((v) => !v)}
-                  >
-                    {autoRefresh ? "Auto 15s" : "Auto off"}
-                  </button>
-                  <button
-                    id="manual-refresh-btn"
-                    type="button"
-                    className="ts-subpage-refresh-btn"
-                    disabled={refreshing}
-                    onClick={() => void fetchLatest(true)}
-                  >
-                    <svg
-                      width="13"
-                      height="13"
-                      viewBox="0 0 16 16"
-                      fill="none"
-                      className={refreshing ? "ts-spinning" : ""}
-                      aria-hidden="true"
-                    >
-                      <path
-                        d="M13.5 8A5.5 5.5 0 1 1 11.9 4.1M13.5 2.5V5.5H10.5"
-                        stroke="currentColor"
-                        strokeWidth="1.6"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
-                    {refreshing ? "Refreshing" : "Refresh"}
-                  </button>
-                </div>
-              </div>
+              <button
+                id="manual-refresh-btn"
+                type="button"
+                className="ts-subpage-refresh-btn"
+                disabled={refreshing}
+                title={refreshError ?? `Updated ${fmtRelTime(snapshot.generatedAt, nowMs)}`}
+                onClick={() => void fetchLatest(true)}
+              >
+                <svg
+                  width="13"
+                  height="13"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  className={refreshing ? "ts-spinning" : ""}
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M13.5 8A5.5 5.5 0 1 1 11.9 4.1M13.5 2.5V5.5H10.5"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+                {refreshing ? "Refreshing" : "Refresh"}
+              </button>
             </section>
           ) : (
             <>
@@ -736,16 +702,18 @@ export function TinyScopeApp({
 
               <div
                 className="ts-card ts-mount-reveal"
-                style={{ "--enter-delay": isSubpage ? "280ms" : "540ms" } as CSSProperties}
+                style={{ "--enter-delay": isSubpage ? "240ms" : "540ms" } as CSSProperties}
               >
-                <div className="ts-card-head">
-                  <span className="ts-card-title">
-                    Active Orderbooks ({filteredMarkets.length})
-                  </span>
-                  <span className="ts-card-sub">
-                    Tap any market to open its live depth ladder &amp; impact simulator
-                  </span>
-                </div>
+                {!isAllMarkets ? (
+                  <div className="ts-card-head">
+                    <span className="ts-card-title">
+                      Active Orderbooks ({filteredMarkets.length})
+                    </span>
+                    <span className="ts-card-sub">
+                      Tap any market to open its live depth ladder &amp; impact simulator
+                    </span>
+                  </div>
+                ) : null}
 
                 <div className="ts-table-wrap">
                   <table className="ts-table">
@@ -939,14 +907,16 @@ export function TinyScopeApp({
                     </button>
                   ))}
                 </div>
-                <span className="ts-card-sub mono">
-                  Recomputed from integer openPrice/closePrice &amp; official scores
-                </span>
+                {!isAllSettlements ? (
+                  <span className="ts-card-sub mono">
+                    Recomputed from integer openPrice/closePrice &amp; official scores
+                  </span>
+                ) : null}
               </div>
 
               <div
                 className="ts-card ts-mount-reveal"
-                style={{ "--enter-delay": isSubpage ? "280ms" : "480ms" } as CSSProperties}
+                style={{ "--enter-delay": isSubpage ? "240ms" : "480ms" } as CSSProperties}
               >
                 <div className="ts-table-wrap">
                   <table className="ts-table">
