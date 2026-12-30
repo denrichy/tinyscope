@@ -61,10 +61,20 @@ interface SilkroadMarket {
   resolutionMetadata?: {
     result?: {
       hold?: string;
+      payout?: number;
       provider_status?: string;
       home?: { score?: number; team_id?: number };
       away?: { score?: number; team_id?: number };
     };
+    [key: string]:
+      | {
+          hold?: string;
+          payout?: number;
+          provider_status?: string;
+          home?: { score?: number; team_id?: number };
+          away?: { score?: number; team_id?: number };
+        }
+      | undefined;
   };
 }
 
@@ -299,19 +309,36 @@ function verifySettlement(m: SilkroadMarket): {
     return { verified, moveBps, outcomeLabel, isTie, scoreSummary: null };
   }
 
-  // Sports markets
-  const res = m.resolutionMetadata?.result;
+  // Sports markets — pick the highest-numbered result entry (e.g. result.2 after a score_inconsistent hold)
+  const metaEntries = m.resolutionMetadata
+    ? Object.entries(m.resolutionMetadata)
+        .filter(([k, v]) => (k === "result" || k.startsWith("result.")) && v?.home?.score !== undefined && v?.away?.score !== undefined)
+        .sort(([a], [b]) => {
+          const na = a === "result" ? 1 : Number(a.split(".")[1] ?? 0);
+          const nb = b === "result" ? 1 : Number(b.split(".")[1] ?? 0);
+          return nb - na;
+        })
+    : [];
+  const res = metaEntries[0]?.[1] ?? m.resolutionMetadata?.result;
   const tid = m.resolutionSource?.team_id;
   if (res?.home?.score !== undefined && res?.away?.score !== undefined && tid !== undefined) {
     const hs = Number(res.home.score);
     const as = Number(res.away.score);
-    const scoreSummary = `${as}–${hs}${res.provider_status && res.provider_status !== "Final" ? ` (${res.provider_status})` : ""}`;
     let expected = payout;
+    let yesScore = hs;
+    let noScore = as;
     if (tid === res.home.team_id) {
       expected = hs > as ? 1_000_000 : hs < as ? 0 : 500_000;
+      yesScore = hs;
+      noScore = as;
     } else if (tid === res.away.team_id) {
       expected = as > hs ? 1_000_000 : as < hs ? 0 : 500_000;
+      yesScore = as;
+      noScore = hs;
     }
+    const statusSuffix =
+      res.provider_status && res.provider_status !== "Final" ? ` (${res.provider_status})` : "";
+    const scoreSummary = `${yesScore}–${noScore}${statusSuffix}`;
     const outcomeLabel =
       payout === 1_000_000
         ? m.yesLabel || "Yes"
@@ -346,16 +373,8 @@ async function buildFreshSnapshot(): Promise<TinyScopeSnapshot> {
       fetchSilkroadMarkets("MARKET_STATUS_TRADING", 4),
       fetchSilkroadMarkets("MARKET_STATUS_APPROVED", 2),
       fetchSilkroadMarkets("MARKET_STATUS_SETTLED", 1),
-      fetchJson<{ markets?: SilkroadMarket[] }>(
-        `${SILKROAD_BASE}/markets?seriesId=100033&status=MARKET_STATUS_SETTLED&pageSize=100`,
-      )
-        .then((r) => r.markets ?? [])
-        .catch(() => []),
-      fetchJson<{ markets?: SilkroadMarket[] }>(
-        `${SILKROAD_BASE}/markets?seriesId=100036&status=MARKET_STATUS_SETTLED&pageSize=100`,
-      )
-        .then((r) => r.markets ?? [])
-        .catch(() => []),
+      fetchSilkroadMarkets("MARKET_STATUS_SETTLED", 5, "seriesId=100033").catch(() => []),
+      fetchSilkroadMarkets("MARKET_STATUS_SETTLED", 5, "seriesId=100036").catch(() => []),
       fetchVenueSummary(),
     ]);
 
