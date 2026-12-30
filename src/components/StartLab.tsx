@@ -23,14 +23,14 @@ interface ScenarioPreset {
   capital: number;
   dailyGoal: number;
   winRate: number;
-  riskPct: number;
+  riskPct: 10 | 20 | 35;
 }
 
 const SCENARIO_PRESETS: ScenarioPreset[] = [
-  { id: "discord", label: "$15 → $5/day", capital: 15, dailyGoal: 5, winRate: 52, riskPct: 20 },
-  { id: "steady", label: "$50 → $2/day", capital: 50, dailyGoal: 2, winRate: 54, riskPct: 10 },
-  { id: "active", label: "$200 → $8/day", capital: 200, dailyGoal: 8, winRate: 55, riskPct: 10 },
-  { id: "sized", label: "$500 → $15/day", capital: 500, dailyGoal: 15, winRate: 56, riskPct: 10 },
+  { id: "discord", label: "$15 → $5/d", capital: 15, dailyGoal: 5, winRate: 52, riskPct: 20 },
+  { id: "steady", label: "$50 → $2/d", capital: 50, dailyGoal: 2, winRate: 54, riskPct: 10 },
+  { id: "active", label: "$200 → $8/d", capital: 200, dailyGoal: 8, winRate: 55, riskPct: 10 },
+  { id: "sized", label: "$500 → $15/d", capital: 500, dailyGoal: 15, winRate: 56, riskPct: 10 },
 ];
 
 const STRATEGY_MODES: Record<
@@ -45,42 +45,39 @@ const STRATEGY_MODES: Record<
   }
 > = {
   bot: {
-    label: "2m Auto-Bot",
+    label: "2m Bot",
     verdict: "Bleeds to fees",
     tone: "alert",
-    dragNote: "~1.9¢–3.5¢ drag every trade (3.5% fee + spread)",
+    dragNote: "~1.9¢–3.5¢ drag / trade",
     summary:
-      "A bot firing 30 trades/day on 2-minute rounds pays $4–$8/day in spread & fees alone. Without real quant edge, automation just loses faster.",
+      "30 rapid market orders a day on 2m rounds bleed $4–$8/day in spread & fees. Without genuine alpha, a bot just loses faster.",
     rules: [
-      "No off-the-shelf agent can beat a 3.5% taker fee on coin-flip rounds.",
-      "High trade frequency multiplies fee drag faster than small capital can recover.",
-      "If anyone sells you a 'guaranteed $5/day' bot, you are the product.",
+      "No plug-and-play agent beats a 3.5% taker fee on coin-flip rounds.",
+      "Anyone selling a guaranteed '$5/day bot' is selling hope, not edge.",
     ],
   },
   sports: {
-    label: "In-Play Sports",
+    label: "Sports",
     verdict: "Exit-trap risk",
     tone: "warn",
-    dragNote: "4¢–14¢ live spreads · quotes can vanish mid-game",
+    dragNote: "4¢–14¢ live spreads",
     summary:
-      "Pre-game sports books are tight (1¢–3¢), but live in-play books can widen sharply or drop to 0 bids when scores swing — trapping exits.",
+      "Pre-game sports books are tight (1¢–3¢), but live in-play quotes can widen or drop to 0 bids during scoring runs — trapping exits.",
     rules: [
-      "Check live book depth before entering — never assume you can exit mid-quarter.",
-      "Prefer pre-game entries where spreads sit at 1¢–3¢ with $1k+ depth.",
-      "Size every position assuming you may have to hold until final whistle.",
+      "Check resting depth before entering; never assume instant mid-game exit.",
+      "Size every live sports entry assuming you may hold to final whistle.",
     ],
   },
   limit: {
-    label: "Patient Limit",
+    label: "Limit",
     verdict: "Best odds on $20",
     tone: "ok",
-    dragNote: "$0 taker fee · zero spread crossed",
+    dragNote: "$0 taker fee · no spread cross",
     summary:
-      "Resting limit orders on 15m/1h or pre-game books removes taker fees and spread loss, dropping your break-even win rate from ~53% to ~49%.",
+      "Resting limit orders on 15m/1h or pre-game books cuts taker fees to $0, dropping your break-even win rate from ~53% to ~49%.",
     rules: [
-      "Risk 10%–15% of bankroll ($2–$3 on $20) so a 4-loss streak never wipes you.",
-      "Take 1–3 clean setups a day instead of forcing trades to hit a daily quota.",
-      "Start with tight-spread books (≤3¢) and scale only after tracking 30+ trades.",
+      "Risk 10%–15% per trade ($2–$3 on $20) so a cold streak never wipes you.",
+      "Take 1–3 clean spots a day instead of forcing trades to hit a quota.",
     ],
   },
 };
@@ -104,9 +101,7 @@ function fmtCompounded(n: number): string {
 }
 
 interface PaperPosition {
-  marketTitle: string;
   sideLabel: string;
-  orderMode: OrderMode;
   stakeUsd: number;
   shares: number;
   entryCents: number;
@@ -114,7 +109,7 @@ interface PaperPosition {
 }
 
 export function StartLab({ snapshot, nowMs, onJumpToTab }: StartLabProps) {
-  // ── Module 1: Target Reality Check & 30-Day Monte Carlo ────────────────
+  // ── Module 1: Target Reality Check ──────────────────────────────────────
   const [capital, setCapital] = useState(15);
   const [dailyGoal, setDailyGoal] = useState(5);
   const [winRate, setWinRate] = useState(52);
@@ -155,7 +150,6 @@ export function StartLab({ snapshot, nowMs, onJumpToTab }: StartLabProps) {
     pickBest((m) => m.category === "oil");
     pickBest((m) => m.category === "crypto-2m");
 
-    // Fill up to 4 if any category is absent right now
     for (const m of quoted.sort(
       (a, b) =>
         (a.spreadCents ?? 99) - (b.spreadCents ?? 99) ||
@@ -187,13 +181,12 @@ export function StartLab({ snapshot, nowMs, onJumpToTab }: StartLabProps) {
   const [sandboxOrderMode, setSandboxOrderMode] = useState<OrderMode>("market");
   const [sandboxPulse, setSandboxPulse] = useState(0);
 
-  // Interactive $20 paper wallet so newcomers can actually feel a fill + win/loss/tie
   const [paperBalance, setPaperBalance] = useState(20);
   const [paperTrades, setPaperTrades] = useState(0);
   const [paperPos, setPaperPos] = useState<PaperPosition | null>(null);
   const [lastOutcomeMsg, setLastOutcomeMsg] = useState<string | null>(null);
 
-  // ── Module 3: Fee Parabola + Strategy Stress Test ──────────────────────
+  // ── Module 3: Fee Parabola + Bots vs Discipline ────────────────────────
   const [feePriceCents, setFeePriceCents] = useState(50);
   const [feeBps, setFeeBps] = useState<350 | 250>(350);
   const [strategyTab, setStrategyTab] = useState<StrategyKey>("bot");
@@ -209,7 +202,6 @@ export function StartLab({ snapshot, nowMs, onJumpToTab }: StartLabProps) {
     );
   }, [snapshot.markets, selectedMarketId, featuredMarkets]);
 
-  // ── Exact Live Spread & Tiny Parabolic Fee Calculations for Module 1 ───
   const liveMedianSpread = useMemo(() => {
     const raw = snapshot.totals.medianSpreadCents;
     if (raw === null || !Number.isFinite(raw)) return 2.0;
@@ -219,9 +211,7 @@ export function StartLab({ snapshot, nowMs, onJumpToTab }: StartLabProps) {
   const simAnalytics = useMemo(() => {
     const dailyPct = (dailyGoal / Math.max(1, capital)) * 100;
     const compounded30 = capital * Math.pow(1 + dailyGoal / Math.max(1, capital), 30);
-    const linearTarget30 = capital + dailyGoal * 30;
 
-    // Exact Tiny entry price & taker fee at 50c mid
     const halfSpreadUsd = orderMode === "market" ? liveMedianSpread / 200 : 0;
     const entryPriceUsd = Math.min(0.95, 0.5 + halfSpreadUsd);
     const entryPpm = Math.round(entryPriceUsd * 1_000_000);
@@ -232,7 +222,6 @@ export function StartLab({ snapshot, nowMs, onJumpToTab }: StartLabProps) {
     const allInPriceUsd = entryPriceUsd + feePerShareUsd;
     const breakEvenWinRate = allInPriceUsd * 100;
 
-    // Run 24 deterministic Monte Carlo paths over 30 days (5 trades/day = 150 trades)
     const numPaths = 24;
     const days = 30;
     const tradesPerDay = 5;
@@ -249,7 +238,6 @@ export function StartLab({ snapshot, nowMs, onJumpToTab }: StartLabProps) {
     const paths: number[][] = [];
     let bustCount = 0;
     let totalDragSum = 0;
-    let hitLinearGoalCount = 0;
 
     for (let p = 0; p < numPaths; p++) {
       let bal = capital;
@@ -264,7 +252,6 @@ export function StartLab({ snapshot, nowMs, onJumpToTab }: StartLabProps) {
           }
           const bet = Math.min(bal, Math.max(1, (bal * riskPct) / 100));
           const shares = bet / allInPriceUsd;
-          // Friction vs fair 50c value
           pathDrag += Math.max(0, bet - shares * 0.5);
 
           if (rand() < pWin) {
@@ -277,72 +264,55 @@ export function StartLab({ snapshot, nowMs, onJumpToTab }: StartLabProps) {
       }
 
       if (bal < 1) bustCount += 1;
-      if (bal >= linearTarget30) hitLinearGoalCount += 1;
       totalDragSum += pathDrag;
       paths.push(series);
     }
 
-    // Per-day median, p10, p90, alive%
     const medianSeries: number[] = [];
-    const maxSeries: number[] = [];
-    const minSeries: number[] = [];
     const aliveSeries: number[] = [];
-    let globalMax = Math.max(capital * 2.2, 10);
 
     for (let d = 0; d <= days; d++) {
       const vals = paths.map((s) => s[d]).sort((a, b) => a - b);
       const med = (vals[Math.floor(numPaths / 2) - 1] + vals[Math.floor(numPaths / 2)]) / 2;
       medianSeries.push(med);
-      minSeries.push(vals[0]);
-      maxSeries.push(vals[vals.length - 1]);
       aliveSeries.push(Math.round((vals.filter((v) => v >= 1).length / numPaths) * 100));
-      if (vals[vals.length - 1] > globalMax) {
-        globalMax = vals[vals.length - 1];
-      }
     }
 
-    // Cap vertical scale nicely so a single outlier doesn't squash all other paths
     const p90End = paths.map((s) => s[days]).sort((a, b) => a - b)[Math.floor(numPaths * 0.9)];
     const yMax = Math.max(capital * 2.4, p90End * 1.18, 12);
 
-    // Honest verdict tier
-    let verdictTag = "Survivable pace";
+    let verdictTag = "Survivable";
     let verdictTone: "ok" | "warn" | "alert" = "ok";
     let verdictCopy =
-      "A realistic target pace — your real bottleneck is fee drag. Limit orders keep your edge intact.";
+      "Realistic pace — limit orders keep your edge intact instead of bleeding it to spread and fees.";
     let artIntensity = 0.25;
 
     if (dailyPct >= 20) {
       verdictTag = "Not realistic";
       verdictTone = "alert";
-      verdictCopy = `Making +${dailyPct.toFixed(0)}%/day every day compounds $${capital} into ${fmtCompounded(compounded30)} in 30 days. No bot or trader sustains this without risking a full wipeout.`;
+      verdictCopy = `+${dailyPct.toFixed(0)}%/day compounds $${capital} into ${fmtCompounded(compounded30)} in 30 days. No bot or trader sustains this without risking a full wipeout.`;
       artIntensity = 0.95;
     } else if (dailyPct >= 7) {
       verdictTag = "High blowup risk";
       verdictTone = "warn";
-      verdictCopy = `+${dailyPct.toFixed(1)}%/day forces heavy sizing. On Tiny's ${liveMedianSpread.toFixed(1)}¢ median spread + 3.5% taker fee, one bad afternoon erases a week of gains.`;
+      verdictCopy = `+${dailyPct.toFixed(1)}%/day demands oversized bets. On Tiny's ${liveMedianSpread.toFixed(1)}¢ median spread + 3.5% fee, one cold streak wipes a week of gains.`;
       artIntensity = 0.65;
     } else if (winRate < breakEvenWinRate) {
       verdictTag = "Below break-even";
       verdictTone = "warn";
-      verdictCopy = `At ${winRate}% win rate, ${orderMode === "market" ? "market orders" : "this setup"} sits below the ${breakEvenWinRate.toFixed(1)}% break-even line. Switch to Limit orders to cut friction immediately.`;
+      verdictCopy = `${winRate}% sits below the ${breakEvenWinRate.toFixed(1)}% break-even bar. Flip to Limit orders to remove taker fees immediately.`;
       artIntensity = 0.5;
     }
 
     return {
       dailyPct,
       compounded30,
-      linearTarget30,
       breakEvenWinRate,
-      feePerShareCents: feePerShareUsd * 100,
       paths,
       medianSeries,
-      minSeries,
-      maxSeries,
       aliveSeries,
       yMax,
       bustPct: Math.round((bustCount / numPaths) * 100),
-      hitGoalPct: Math.round((hitLinearGoalCount / numPaths) * 100),
       medianEnd: medianSeries[days],
       avgDragUsd: totalDragSum / numPaths,
       verdictTag,
@@ -352,7 +322,6 @@ export function StartLab({ snapshot, nowMs, onJumpToTab }: StartLabProps) {
     };
   }, [capital, dailyGoal, winRate, orderMode, riskPct, simSeed, liveMedianSpread]);
 
-  // ── Module 2: Live Sandbox Math (Exact simulateMarketBuy vs Limit) ─────
   const sandboxCalc = useMemo(() => {
     if (!selectedMarket) return null;
     const feeRateBps = selectedMarket.feeRateBps ?? 0;
@@ -365,8 +334,6 @@ export function StartLab({ snapshot, nowMs, onJumpToTab }: StartLabProps) {
       selectedMarket.feeExponent,
     );
 
-    // Limit (maker) resting at top of passive side:
-    // Buying YES passively -> rest at bestBid (or mid if no bid); Buying NO -> rest at 1 - bestAsk
     const passivePpm =
       sandboxSide === "yes"
         ? (selectedMarket.bestBidPpm ?? selectedMarket.midPpm ?? 500_000)
@@ -377,23 +344,17 @@ export function StartLab({ snapshot, nowMs, onJumpToTab }: StartLabProps) {
             : 500_000;
 
     const clampedPassivePpm = Math.max(10_000, Math.min(990_000, passivePpm));
-    const limitPxUsd = clampedPassivePpm / 1_000_000;
-    const limitShares = sandboxStake / limitPxUsd;
+    const limitShares = sandboxStake / (clampedPassivePpm / 1_000_000);
 
-    const activeShares =
-      sandboxOrderMode === "market" ? marketSim.filledShares : limitShares;
-    const activeCost =
-      sandboxOrderMode === "market" ? marketSim.totalCostUsd : sandboxStake;
+    const activeShares = sandboxOrderMode === "market" ? marketSim.filledShares : limitShares;
+    const activeCost = sandboxOrderMode === "market" ? marketSim.totalCostUsd : sandboxStake;
     const activeEntryCents =
-      sandboxOrderMode === "market"
-        ? marketSim.effectivePriceCents
-        : clampedPassivePpm / 10_000;
+      sandboxOrderMode === "market" ? marketSim.effectivePriceCents : clampedPassivePpm / 10_000;
     const activeFeeUsd = sandboxOrderMode === "market" ? marketSim.feeUsd : 0;
 
     const payoutIfWin = activeShares;
     const netProfitIfWin = Math.max(0, payoutIfWin - activeCost);
     const mult = activeCost > 0 ? payoutIfWin / activeCost : 0;
-
     const extraSharesLimit =
       marketSim.filledShares > 0 ? Math.max(0, limitShares - marketSim.filledShares) : 0;
 
@@ -402,27 +363,20 @@ export function StartLab({ snapshot, nowMs, onJumpToTab }: StartLabProps) {
     const isWide = (selectedMarket.spreadCents ?? 99) > 5 || totalDepth < 100;
 
     let safetyTone: "ok" | "warn" | "alert" = "ok";
-    let safetyTitle = "Clean book";
-    let safetyText = `Tight ${selectedMarket.spreadCents?.toFixed(1)}¢ spread and ${fmtCompactUsd(totalDepth)} resting depth — safe for a $${sandboxStake} test.`;
+    let safetyLine = `Clean book · ${selectedMarket.spreadCents?.toFixed(1)}¢ spread · ${fmtCompactUsd(totalDepth)} depth`;
 
     if (isEmpty) {
       safetyTone = "alert";
-      safetyTitle = "Quotes pulled (0/0)";
-      safetyText =
-        "The market maker has no live bids/asks on this book right now. You cannot enter or exit cleanly here.";
+      safetyLine = "Quotes pulled (0/0) · no live bids or asks right now";
     } else if (isWide) {
       safetyTone = "warn";
-      safetyTitle = "Wide or thin book";
-      safetyText = `Spread is ${selectedMarket.spreadCents?.toFixed(1)}¢ with ${fmtCompactUsd(totalDepth)} depth. Crossing with a market order burns value immediately — use a limit order or pick a tighter market.`;
+      safetyLine = `Wide/thin · ${selectedMarket.spreadCents?.toFixed(1)}¢ spread · ${fmtCompactUsd(totalDepth)} depth — use Limit`;
     }
 
     const yesProbPct =
       selectedMarket.midPpm !== null ? Math.round(selectedMarket.midPpm / 10_000) : 50;
 
     return {
-      marketSim,
-      limitShares,
-      limitPriceCents: clampedPassivePpm / 10_000,
       activeShares,
       activeCost,
       activeEntryCents,
@@ -431,63 +385,50 @@ export function StartLab({ snapshot, nowMs, onJumpToTab }: StartLabProps) {
       netProfitIfWin,
       mult,
       extraSharesLimit,
-      totalDepth,
       isEmpty,
       safetyTone,
-      safetyTitle,
-      safetyText,
+      safetyLine,
       yesProbPct,
       noProbPct: 100 - yesProbPct,
     };
   }, [selectedMarket, sandboxSide, sandboxStake, sandboxOrderMode]);
 
-  // ── Module 3: Exact Fee Parabola Points ────────────────────────────────
   const feeCurve = useMemo(() => {
     const pts: Array<{ p: number; feeCents: number }> = [];
     let maxFee = 0.001;
     for (let p = 1; p <= 99; p++) {
-      const feeUsd = Number(calcTakerFeeMicros(1_000_000n, p * 10_000, feeBps, 1)) / 1_000_000;
-      const feeCents = feeUsd * 100;
+      const feeCents =
+        (Number(calcTakerFeeMicros(1_000_000n, p * 10_000, feeBps, 1)) / 1_000_000) * 100;
       if (feeCents > maxFee) maxFee = feeCents;
       pts.push({ p, feeCents });
     }
     const curFeePerShareUsd =
       Number(calcTakerFeeMicros(1_000_000n, feePriceCents * 10_000, feeBps, 1)) / 1_000_000;
     const sharesOn20 = 20 / (feePriceCents / 100 + curFeePerShareUsd);
-    const feeOn20 = sharesOn20 * curFeePerShareUsd;
-    const mult = 100 / feePriceCents;
     return {
       pts,
       maxFee,
       curFeeCents: curFeePerShareUsd * 100,
-      feeOn20,
-      mult,
+      feeOn20: sharesOn20 * curFeePerShareUsd,
+      mult: 100 / feePriceCents,
     };
   }, [feePriceCents, feeBps]);
 
   function handleCopyStartLink() {
-    const url = "https://tinyscope.vercel.app/start";
     if (typeof navigator !== "undefined" && navigator.clipboard) {
-      navigator.clipboard.writeText(url).then(() => {
+      navigator.clipboard.writeText("https://tinyscope.vercel.app/start").then(() => {
         setCopiedLink(true);
         window.setTimeout(() => setCopiedLink(false), 1800);
       });
     }
   }
 
-  function scrollToSection(id: string) {
-    const el = document.getElementById(id);
-    if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
-  }
-
   function handleChartPointer(clientX: number) {
     const svg = chartSvgRef.current;
     if (!svg) return;
     const rect = svg.getBoundingClientRect();
-    const padL = 36;
-    const padR = 14;
     const relX = ((clientX - rect.left) / rect.width) * 560;
-    const frac = Math.max(0, Math.min(1, (relX - padL) / (560 - padL - padR)));
+    const frac = Math.max(0, Math.min(1, (relX - 34) / (560 - 34 - 12)));
     setHoverDay(Math.round(frac * 30));
   }
 
@@ -503,23 +444,17 @@ export function StartLab({ snapshot, nowMs, onJumpToTab }: StartLabProps) {
     if (!selectedMarket || !sandboxCalc || sandboxCalc.activeShares <= 0) return;
     const effectiveStake = Math.min(sandboxStake, paperBalance);
     if (effectiveStake < 1) {
-      setLastOutcomeMsg("Practice wallet is below $1 — hit Reset $20 to keep testing.");
+      setLastOutcomeMsg("Wallet below $1 — tap Reset to reload $20.");
       return;
     }
     const scale = effectiveStake / sandboxStake;
-    const shares = sandboxCalc.activeShares * scale;
-    const entryCents = sandboxCalc.activeEntryCents ?? 50;
-    const feeUsd = sandboxCalc.activeFeeUsd * scale;
-
     setPaperBalance((b) => Math.max(0, b - effectiveStake));
     setPaperPos({
-      marketTitle: selectedMarket.title,
       sideLabel: sandboxSide === "yes" ? selectedMarket.yesLabel : selectedMarket.noLabel,
-      orderMode: sandboxOrderMode,
       stakeUsd: effectiveStake,
-      shares,
-      entryCents,
-      feeUsd,
+      shares: sandboxCalc.activeShares * scale,
+      entryCents: sandboxCalc.activeEntryCents ?? 50,
+      feeUsd: sandboxCalc.activeFeeUsd * scale,
     });
     setLastOutcomeMsg(null);
     setSandboxPulse((n) => n + 1);
@@ -534,10 +469,10 @@ export function StartLab({ snapshot, nowMs, onJumpToTab }: StartLabProps) {
     setPaperTrades((c) => c + 1);
     setLastOutcomeMsg(
       result === "win"
-        ? `Won ${fmtUsd(payout)} (${pnl >= 0 ? "+" : ""}${fmtUsd(pnl)} net after ${fmtUsd(paperPos.feeUsd)} fee)`
+        ? `Won ${fmtUsd(payout)} (${pnl >= 0 ? "+" : ""}${fmtUsd(pnl)} net)`
         : result === "tie"
-          ? `50/50 Tie settled — returned ${fmtUsd(payout)} (${pnl >= 0 ? "+" : ""}${fmtUsd(pnl)})`
-          : `Resolved against you — max loss capped at -${fmtUsd(paperPos.stakeUsd)}`,
+          ? `50/50 Tie · returned ${fmtUsd(payout)}`
+          : `Lost -${fmtUsd(paperPos.stakeUsd)} (max loss)`,
     );
     setPaperPos(null);
     setSandboxPulse((n) => n + 1);
@@ -545,11 +480,11 @@ export function StartLab({ snapshot, nowMs, onJumpToTab }: StartLabProps) {
 
   const activeDay = hoverDay ?? 30;
   const chartW = 560;
-  const chartH = 210;
-  const padL = 36;
-  const padR = 14;
-  const padT = 16;
-  const padB = 26;
+  const chartH = 200;
+  const padL = 34;
+  const padR = 12;
+  const padT = 14;
+  const padB = 24;
   const plotW = chartW - padL - padR;
   const plotH = chartH - padT - padB;
   const xForDay = (d: number) => padL + (d / 30) * plotW;
@@ -560,63 +495,39 @@ export function StartLab({ snapshot, nowMs, onJumpToTab }: StartLabProps) {
 
   return (
     <div className="ts-start-stack">
-      {/* ── HERO: Animated Cobalt Petals Art Plate ──────────────────────── */}
+      {/* ── HERO: Clean Cobalt Petals Plate ─────────────────────────────── */}
       <div className="ts-mount-hero">
         <ArtPlate variant="petals" className="ts-start-hero" intensity={0.7}>
           <div className="ts-start-hero-top">
-            <span className="ts-media-eyebrow mono">TINY STARTER LAB</span>
+            <span className="ts-media-eyebrow mono">START</span>
             <button
               id="copy-start-link-btn"
               type="button"
               className="ts-media-refresh-btn"
               onClick={handleCopyStartLink}
             >
-              {copiedLink ? "Link copied ✓" : "Share guide"}
+              {copiedLink ? "Copied ✓" : "Share"}
             </button>
           </div>
 
           <div className="ts-start-hero-bottom">
             <h1 className="ts-media-title">Before your first $20.</h1>
             <p className="ts-media-desc">
-              Test your daily profit goal, simulate a real live Tiny orderbook with $0 at risk, and
-              see what fees actually do.
+              Test daily profit targets, live Tiny orderbooks, and real fee drag with $0 at risk.
             </p>
-            <div className="ts-start-hero-jumps">
-              <button
-                type="button"
-                className="ts-start-jump-btn"
-                onClick={() => scrollToSection("target-reality-lab")}
-              >
-                Check my target ↓
-              </button>
-              <button
-                type="button"
-                className="ts-start-jump-btn ts-start-jump-ghost"
-                onClick={() => scrollToSection("live-trade-sandbox")}
-              >
-                Try a live trade ↓
-              </button>
-            </div>
           </div>
         </ArtPlate>
       </div>
 
-      {/* ── MODULE 1: Daily Target Reality Check & 30-Day Monte Carlo ──── */}
+      {/* ── MODULE 1: Target Reality Check (Flat Card + Full-Bleed Asterisk Verdict) */}
       <section
         id="target-reality-lab"
-        className="ts-card ts-start-section ts-mount-reveal"
+        className="ts-card ts-lab-card ts-mount-reveal"
         style={{ "--enter-delay": "180ms" } as React.CSSProperties}
       >
-        <div className="ts-start-head">
-          <div>
-            <h2 className="ts-start-h2">Target Reality Check</h2>
-            <p className="ts-start-sub">
-              Can $15 make $5/day? Drag the sliders to run 24 real 30-day paths using Tiny&apos;s
-              exact fee &amp; spread math.
-            </p>
-          </div>
-
-          <div className="ts-start-presets" role="group" aria-label="Target presets">
+        <div className="ts-lab-head">
+          <h2 className="ts-start-h2">Target reality check</h2>
+          <div className="ts-preset-grid" role="group" aria-label="Target presets">
             {SCENARIO_PRESETS.map((p) => {
               const active = capital === p.capital && dailyGoal === p.dailyGoal;
               return (
@@ -624,12 +535,12 @@ export function StartLab({ snapshot, nowMs, onJumpToTab }: StartLabProps) {
                   key={p.id}
                   id={`preset-${p.id}`}
                   type="button"
-                  className={`ts-cat-pill ${active ? "ts-cat-pill-active" : ""}`}
+                  className={`ts-preset-btn mono ${active ? "ts-preset-btn-active" : ""}`}
                   onClick={() => {
                     setCapital(p.capital);
                     setDailyGoal(p.dailyGoal);
                     setWinRate(p.winRate);
-                    setRiskPct(p.riskPct as 10 | 20 | 35);
+                    setRiskPct(p.riskPct);
                     setHoverDay(null);
                   }}
                 >
@@ -640,9 +551,9 @@ export function StartLab({ snapshot, nowMs, onJumpToTab }: StartLabProps) {
           </div>
         </div>
 
-        <div className="ts-start-split">
-          {/* Left: Interactive Controls */}
-          <div className="ts-start-controls">
+        <div className="ts-lab-split">
+          {/* Left: Sliders & Full-Width Aligned Segmented Controls */}
+          <div className="ts-lab-pane">
             <div className="ts-slider-field">
               <div className="ts-slider-top">
                 <label htmlFor="start-capital-slider" className="ts-slider-label">
@@ -684,7 +595,7 @@ export function StartLab({ snapshot, nowMs, onJumpToTab }: StartLabProps) {
             <div className="ts-slider-field">
               <div className="ts-slider-top">
                 <label htmlFor="start-winrate-slider" className="ts-slider-label">
-                  Assumed win rate
+                  Win rate
                 </label>
                 <span className="ts-slider-val mono">
                   {winRate}%{" "}
@@ -705,10 +616,10 @@ export function StartLab({ snapshot, nowMs, onJumpToTab }: StartLabProps) {
               />
             </div>
 
-            <div className="ts-control-row">
+            <div className="ts-lab-toggles">
               <div className="ts-control-group">
-                <span className="ts-slider-label">Order type</span>
-                <div className="ts-seg-control" role="group" aria-label="Order execution mode">
+                <span className="ts-slider-label">Execution</span>
+                <div className="ts-seg-grid ts-seg-2" role="group" aria-label="Order execution">
                   <button
                     id="mc-mode-market"
                     type="button"
@@ -729,8 +640,8 @@ export function StartLab({ snapshot, nowMs, onJumpToTab }: StartLabProps) {
               </div>
 
               <div className="ts-control-group">
-                <span className="ts-slider-label">Risk / trade</span>
-                <div className="ts-seg-control" role="group" aria-label="Risk per trade">
+                <span className="ts-slider-label">Risk per trade</span>
+                <div className="ts-seg-grid ts-seg-3" role="group" aria-label="Risk per trade">
                   {([10, 20, 35] as const).map((pct) => (
                     <button
                       key={pct}
@@ -744,49 +655,16 @@ export function StartLab({ snapshot, nowMs, onJumpToTab }: StartLabProps) {
                 </div>
               </div>
             </div>
-
-            {/* Animated Asterisk Artwork Verdict Card */}
-            <ArtPlate
-              variant="asterisk"
-              className="ts-verdict-plate"
-              intensity={simAnalytics.artIntensity}
-            >
-              <div className="ts-verdict-top">
-                <span className={`ts-verdict-pill ts-verdict-${simAnalytics.verdictTone}`}>
-                  {simAnalytics.verdictTag}
-                </span>
-                <span className="ts-verdict-be mono">
-                  BE {simAnalytics.breakEvenWinRate.toFixed(1)}%
-                </span>
-              </div>
-
-              <div className="ts-verdict-metrics">
-                <div>
-                  <span className="ts-verdict-k">Daily return</span>
-                  <strong className="ts-verdict-v mono">
-                    +{simAnalytics.dailyPct.toFixed(1)}%
-                  </strong>
-                </div>
-                <div>
-                  <span className="ts-verdict-k">30d compounded</span>
-                  <strong className="ts-verdict-v mono">
-                    {fmtCompounded(simAnalytics.compounded30)}
-                  </strong>
-                </div>
-              </div>
-
-              <p className="ts-verdict-copy">{simAnalytics.verdictCopy}</p>
-            </ArtPlate>
           </div>
 
-          {/* Right: Live Interactive 30-Day Monte Carlo Equity Chart */}
-          <div className="ts-mc-panel">
+          {/* Right: Flat Monte Carlo Canvas + Aligned Hairline Strip */}
+          <div className="ts-lab-pane ts-lab-pane-div">
             <div className="ts-mc-head">
               <div>
-                <span className="ts-mc-title">30-Day Simulation (24 paths · 5 trades/day)</span>
+                <span className="ts-mc-title">30-day simulation · 24 paths</span>
                 <span className="ts-mc-sub mono">
-                  Day {activeDay}: Median {fmtUsd(simAnalytics.medianSeries[activeDay], 2)} ·{" "}
-                  {simAnalytics.aliveSeries[activeDay]}% still alive
+                  Day {activeDay} · Med {fmtUsd(simAnalytics.medianSeries[activeDay], 2)} ·{" "}
+                  {simAnalytics.aliveSeries[activeDay]}% alive
                 </span>
               </div>
               <button
@@ -799,155 +677,170 @@ export function StartLab({ snapshot, nowMs, onJumpToTab }: StartLabProps) {
               </button>
             </div>
 
-            <div className="ts-mc-chart-wrap">
-              <svg
-                ref={chartSvgRef}
-                viewBox={`0 0 ${chartW} ${chartH}`}
-                className="ts-mc-svg"
-                role="img"
-                aria-label="30-day Monte Carlo bankroll simulation"
-                onMouseMove={handleChartMouseMove}
-                onMouseLeave={() => setHoverDay(null)}
-                onTouchMove={handleChartTouchMove}
-              >
-                {/* Y-axis reference grid */}
-                {[0, 0.5, 1].map((frac) => {
-                  const y = padT + plotH * (1 - frac);
-                  const val = simAnalytics.yMax * frac;
-                  return (
-                    <g key={frac}>
-                      <line
-                        x1={padL}
-                        x2={chartW - padR}
-                        y1={y}
-                        y2={y}
-                        className="ts-mc-grid"
-                      />
-                      <text x={padL - 6} y={y + 3.5} textAnchor="end" className="ts-mc-axis mono">
-                        ${val >= 100 ? Math.round(val) : val.toFixed(0)}
-                      </text>
-                    </g>
-                  );
-                })}
+            <svg
+              ref={chartSvgRef}
+              viewBox={`0 0 ${chartW} ${chartH}`}
+              className="ts-mc-svg"
+              role="img"
+              aria-label="30-day Monte Carlo bankroll simulation"
+              onMouseMove={handleChartMouseMove}
+              onMouseLeave={() => setHoverDay(null)}
+              onTouchMove={handleChartTouchMove}
+            >
+              {[0, 0.5, 1].map((frac) => {
+                const y = padT + plotH * (1 - frac);
+                const val = simAnalytics.yMax * frac;
+                return (
+                  <g key={frac}>
+                    <line x1={padL} x2={chartW - padR} y1={y} y2={y} className="ts-mc-grid" />
+                    <text x={padL - 6} y={y + 3.5} textAnchor="end" className="ts-mc-axis mono">
+                      ${val >= 100 ? Math.round(val) : val.toFixed(0)}
+                    </text>
+                  </g>
+                );
+              })}
 
-                {/* Starting capital reference line */}
-                <line
-                  x1={padL}
-                  x2={chartW - padR}
-                  y1={yForVal(capital)}
-                  y2={yForVal(capital)}
-                  className="ts-mc-start-line"
-                />
+              <line
+                x1={padL}
+                x2={chartW - padR}
+                y1={yForVal(capital)}
+                y2={yForVal(capital)}
+                className="ts-mc-start-line"
+              />
 
-                {/* 24 simulated paths */}
-                {simAnalytics.paths.map((series, idx) => {
-                  const pts = series
-                    .map((v, d) => `${xForDay(d).toFixed(1)},${yForVal(v).toFixed(1)}`)
-                    .join(" ");
-                  const busted = series[30] < 1;
-                  const profitable = series[30] >= capital;
-                  return (
-                    <polyline
-                      key={`${simSeed}-${idx}`}
-                      points={pts}
-                      fill="none"
-                      className={`ts-mc-path ${
-                        busted ? "ts-mc-path-bust" : profitable ? "ts-mc-path-up" : "ts-mc-path-down"
-                      }`}
-                    />
-                  );
-                })}
+              {simAnalytics.paths.map((series, idx) => {
+                const pts = series
+                  .map((v, d) => `${xForDay(d).toFixed(1)},${yForVal(v).toFixed(1)}`)
+                  .join(" ");
+                const busted = series[30] < 1;
+                const profitable = series[30] >= capital;
+                return (
+                  <polyline
+                    key={`${simSeed}-${idx}`}
+                    points={pts}
+                    fill="none"
+                    className={`ts-mc-path ${
+                      busted ? "ts-mc-path-bust" : profitable ? "ts-mc-path-up" : "ts-mc-path-down"
+                    }`}
+                  />
+                );
+              })}
 
-                {/* Bold median trajectory */}
-                <polyline
-                  points={simAnalytics.medianSeries
-                    .map((v, d) => `${xForDay(d).toFixed(1)},${yForVal(v).toFixed(1)}`)
-                    .join(" ")}
-                  fill="none"
-                  className="ts-mc-median"
-                />
+              <polyline
+                points={simAnalytics.medianSeries
+                  .map((v, d) => `${xForDay(d).toFixed(1)},${yForVal(v).toFixed(1)}`)
+                  .join(" ")}
+                fill="none"
+                className="ts-mc-median"
+              />
 
-                {/* Interactive scrub crosshair */}
-                <line
-                  x1={xForDay(activeDay)}
-                  x2={xForDay(activeDay)}
-                  y1={padT}
-                  y2={padT + plotH}
-                  className="ts-mc-scrub"
-                />
-                <circle
-                  cx={xForDay(activeDay)}
-                  cy={yForVal(simAnalytics.medianSeries[activeDay])}
-                  r={4.5}
-                  className="ts-mc-dot"
-                />
+              <line
+                x1={xForDay(activeDay)}
+                x2={xForDay(activeDay)}
+                y1={padT}
+                y2={padT + plotH}
+                className="ts-mc-scrub"
+              />
+              <circle
+                cx={xForDay(activeDay)}
+                cy={yForVal(simAnalytics.medianSeries[activeDay])}
+                r={4.5}
+                className="ts-mc-dot"
+              />
 
-                {/* X-axis day ticks */}
-                {[0, 10, 20, 30].map((d) => (
-                  <text
-                    key={d}
-                    x={xForDay(d)}
-                    y={chartH - 6}
-                    textAnchor={d === 0 ? "start" : d === 30 ? "end" : "middle"}
-                    className="ts-mc-axis mono"
-                  >
-                    {d === 0 ? "Start" : `Day ${d}`}
-                  </text>
-                ))}
-              </svg>
-            </div>
+              {[0, 10, 20, 30].map((d) => (
+                <text
+                  key={d}
+                  x={xForDay(d)}
+                  y={chartH - 5}
+                  textAnchor={d === 0 ? "start" : d === 30 ? "end" : "middle"}
+                  className="ts-mc-axis mono"
+                >
+                  {d === 0 ? "Start" : `Day ${d}`}
+                </text>
+              ))}
+            </svg>
 
-            <div className="ts-mc-stats">
-              <div className="ts-mc-stat">
-                <span className="ts-mc-stat-k">Bust risk (&lt;$1)</span>
+            <div className="ts-flat-strip ts-strip-3">
+              <div className="ts-flat-cell">
+                <span className="ts-flat-k">Bust risk</span>
                 <strong
-                  className={`ts-mc-stat-v mono ${
+                  className={`ts-flat-v mono ${
                     simAnalytics.bustPct >= 40 ? "ts-neg" : simAnalytics.bustPct <= 10 ? "ts-pos" : ""
                   }`}
                 >
                   {simAnalytics.bustPct}%
                 </strong>
               </div>
-              <div className="ts-mc-stat">
-                <span className="ts-mc-stat-k">Median Day 30</span>
+              <div className="ts-flat-cell">
+                <span className="ts-flat-k">Day 30 med.</span>
                 <strong
-                  className={`ts-mc-stat-v mono ${
+                  className={`ts-flat-v mono ${
                     simAnalytics.medianEnd >= capital ? "ts-pos" : "ts-neg"
                   }`}
                 >
                   {fmtUsd(simAnalytics.medianEnd, 2)}
                 </strong>
               </div>
-              <div className="ts-mc-stat">
-                <span className="ts-mc-stat-k">Avg fees + spread</span>
-                <strong className="ts-mc-stat-v mono">
+              <div className="ts-flat-cell">
+                <span className="ts-flat-k">Fee drag</span>
+                <strong className="ts-flat-v mono">
                   {orderMode === "market" ? fmtUsd(simAnalytics.avgDragUsd, 2) : "$0.00"}
                 </strong>
               </div>
             </div>
           </div>
         </div>
+
+        {/* Full-Bleed Animated Asterisk Verdict Anchor */}
+        <ArtPlate
+          variant="asterisk"
+          className="ts-verdict-band"
+          intensity={simAnalytics.artIntensity}
+        >
+          <div className="ts-verdict-band-grid">
+            <div className="ts-verdict-band-copy">
+              <span className={`ts-verdict-pill ts-verdict-${simAnalytics.verdictTone}`}>
+                {simAnalytics.verdictTag}
+              </span>
+              <p className="ts-verdict-copy">{simAnalytics.verdictCopy}</p>
+            </div>
+
+            <div className="ts-verdict-band-nums">
+              <div>
+                <span className="ts-verdict-k">Daily</span>
+                <strong className="ts-verdict-v mono">+{simAnalytics.dailyPct.toFixed(1)}%</strong>
+              </div>
+              <div>
+                <span className="ts-verdict-k">30d compound</span>
+                <strong className="ts-verdict-v mono">
+                  {fmtCompounded(simAnalytics.compounded30)}
+                </strong>
+              </div>
+              <div>
+                <span className="ts-verdict-k">Break-even</span>
+                <strong className="ts-verdict-v mono">
+                  {simAnalytics.breakEvenWinRate.toFixed(1)}%
+                </strong>
+              </div>
+            </div>
+          </div>
+        </ArtPlate>
       </section>
 
-      {/* ── MODULE 2: Live First-Trade Sandbox (Real Tiny Orderbooks) ──── */}
+      {/* ── MODULE 2: Live First-Trade Sandbox (Full-Bleed Halftone Header + Flat Split) */}
       <ScrollReveal delayMs={40}>
-        <section id="live-trade-sandbox" className="ts-card ts-start-section">
+        <section id="live-trade-sandbox" className="ts-card ts-lab-card">
           <ArtPlate
             variant="halftone"
-            className="ts-sandbox-banner"
+            className="ts-sandbox-band"
             intensity={0.55}
             pulseKey={sandboxPulse}
           >
-            <div className="ts-sandbox-banner-row">
-              <div>
-                <h2 className="ts-sandbox-title">Live First-Trade Sandbox</h2>
-                <p className="ts-sandbox-sub">
-                  Wired to live Tiny orderbooks right now. Practice filling a real trade with $0 at
-                  risk.
-                </p>
-              </div>
+            <div className="ts-sandbox-band-row">
+              <h2 className="ts-sandbox-title">Live trade sandbox</h2>
               <div className="ts-paper-wallet mono">
-                <span className="ts-paper-label">Practice wallet</span>
+                <span className="ts-paper-label">Wallet</span>
                 <strong>{fmtUsd(paperBalance, 2)}</strong>
                 {paperTrades > 0 || paperBalance !== 20 ? (
                   <button
@@ -967,8 +860,7 @@ export function StartLab({ snapshot, nowMs, onJumpToTab }: StartLabProps) {
             </div>
           </ArtPlate>
 
-          {/* Beginner-safe live market picks + full selector */}
-          <div className="ts-sandbox-picker">
+          <div className="ts-sandbox-bar">
             <div className="ts-pills-scroll" role="group" aria-label="Featured live markets">
               {featuredMarkets.map((m) => (
                 <button
@@ -1012,14 +904,14 @@ export function StartLab({ snapshot, nowMs, onJumpToTab }: StartLabProps) {
           </div>
 
           {selectedMarket && sandboxCalc ? (
-            <div className="ts-start-split">
+            <div className="ts-lab-split">
               {/* Left: Order ticket */}
-              <div className="ts-start-controls">
+              <div className="ts-lab-pane">
                 <div className="ts-sandbox-mkt-info">
                   <div className="ts-sandbox-mkt-title">{selectedMarket.title}</div>
                   <div className="ts-sandbox-mkt-meta mono">
                     {selectedMarket.feeRateBps !== null
-                      ? `${(selectedMarket.feeRateBps / 100).toFixed(1)}% taker fee`
+                      ? `${(selectedMarket.feeRateBps / 100).toFixed(1)}% fee`
                       : "0% fee"}
                     {selectedMarket.plannedTradingEnd
                       ? ` · closes ${fmtRelTime(selectedMarket.plannedTradingEnd, nowMs)}`
@@ -1028,7 +920,6 @@ export function StartLab({ snapshot, nowMs, onJumpToTab }: StartLabProps) {
                   </div>
                 </div>
 
-                {/* YES vs NO big tactile toggle */}
                 <div className="ts-side-grid" role="group" aria-label="Choose outcome side">
                   <button
                     id="sandbox-side-yes"
@@ -1050,13 +941,12 @@ export function StartLab({ snapshot, nowMs, onJumpToTab }: StartLabProps) {
                   </button>
                 </div>
 
-                {/* Stake presets + slider */}
                 <div className="ts-slider-field">
                   <div className="ts-slider-top">
                     <label htmlFor="sandbox-stake-slider" className="ts-slider-label">
-                      Your stake
+                      Stake · <span className="mono">{fmtUsd(sandboxStake, 0)}</span>
                     </label>
-                    <div className="ts-stake-chips">
+                    <div className="ts-stake-grid">
                       {[5, 10, 20, 50].map((v) => (
                         <button
                           key={v}
@@ -1081,10 +971,9 @@ export function StartLab({ snapshot, nowMs, onJumpToTab }: StartLabProps) {
                   />
                 </div>
 
-                {/* Market vs Limit order toggle */}
                 <div className="ts-control-group">
-                  <span className="ts-slider-label">How you enter</span>
-                  <div className="ts-seg-control" role="group" aria-label="Sandbox execution style">
+                  <span className="ts-slider-label">Execution</span>
+                  <div className="ts-seg-grid ts-seg-2" role="group" aria-label="Sandbox execution">
                     <button
                       id="sandbox-mode-market"
                       type="button"
@@ -1094,7 +983,7 @@ export function StartLab({ snapshot, nowMs, onJumpToTab }: StartLabProps) {
                         setSandboxPulse((n) => n + 1);
                       }}
                     >
-                      Buy now (Market)
+                      Market
                     </button>
                     <button
                       id="sandbox-mode-limit"
@@ -1105,148 +994,140 @@ export function StartLab({ snapshot, nowMs, onJumpToTab }: StartLabProps) {
                         setSandboxPulse((n) => n + 1);
                       }}
                     >
-                      Set price (Limit · $0 fee)
+                      Limit ($0 fee)
                     </button>
                   </div>
                 </div>
 
-                {/* Live Book Safety Check */}
-                <div className={`ts-safety-bar ts-safety-${sandboxCalc.safetyTone}`}>
-                  <strong>{sandboxCalc.safetyTitle}</strong>
-                  <span>{sandboxCalc.safetyText}</span>
+                <div className={`ts-safety-inline ts-safety-${sandboxCalc.safetyTone}`}>
+                  <span className="ts-safety-dot" aria-hidden="true" />
+                  <span>{sandboxCalc.safetyLine}</span>
                 </div>
               </div>
 
-              {/* Right: Plain-English Outcome Receipt & Interactive Paper Trade */}
-              <div className="ts-receipt-panel">
-                <div className="ts-receipt-outcomes">
-                  <div className="ts-receipt-box">
-                    <span className="ts-receipt-k">If you&apos;re right</span>
-                    <strong className="ts-receipt-big ts-pos mono">
-                      {sandboxCalc.activeShares > 0 ? fmtUsd(sandboxCalc.payoutIfWin, 2) : "—"}
-                    </strong>
-                    <span className="ts-receipt-note mono">
-                      {sandboxCalc.activeShares > 0
-                        ? `+${fmtUsd(sandboxCalc.netProfitIfWin, 2)} profit (${sandboxCalc.mult.toFixed(2)}x)`
-                        : "No liquidity"}
-                    </span>
-                  </div>
-
-                  <div className="ts-receipt-box">
-                    <span className="ts-receipt-k">If you&apos;re wrong</span>
-                    <strong className="ts-receipt-big ts-neg mono">
-                      -{fmtUsd(sandboxCalc.activeCost || sandboxStake, 2)}
-                    </strong>
-                    <span className="ts-receipt-note">Max loss · no liquidation</span>
-                  </div>
-                </div>
-
-                <div className="ts-eq-list">
-                  <div className="ts-eq-row">
-                    <span>Entry price (all-in)</span>
-                    <strong className="mono">
-                      {sandboxCalc.activeEntryCents !== null
-                        ? `${sandboxCalc.activeEntryCents.toFixed(1)}¢ / share`
-                        : "—"}
-                    </strong>
-                  </div>
-                  <div className="ts-eq-row">
-                    <span>Shares you receive</span>
-                    <strong className="mono">{sandboxCalc.activeShares.toFixed(2)} shares</strong>
-                  </div>
-                  <div className="ts-eq-row">
-                    <span>Tiny fee paid</span>
-                    <strong className="mono">
-                      {sandboxOrderMode === "limit" ? "$0.00 (Maker)" : fmtUsd(sandboxCalc.activeFeeUsd, 3)}
-                    </strong>
-                  </div>
-                  {sandboxCalc.extraSharesLimit > 0.05 ? (
-                    <div className="ts-eq-row">
-                      <span>Limit vs Market edge</span>
-                      <strong className="mono ts-pos">
-                        +{sandboxCalc.extraSharesLimit.toFixed(2)} extra shares (+
-                        {fmtUsd(sandboxCalc.extraSharesLimit, 2)} if right)
+              {/* Right: Flat Outcome Strip, Breakdown & Aligned CTA Grid */}
+              <div className="ts-lab-pane ts-lab-pane-div ts-lab-pane-between">
+                <div className="ts-lab-pane-top">
+                  <div className="ts-flat-strip ts-strip-2 ts-strip-top-none">
+                    <div className="ts-flat-cell">
+                      <span className="ts-flat-k">If right</span>
+                      <strong className="ts-outcome-big ts-pos mono">
+                        {sandboxCalc.activeShares > 0 ? fmtUsd(sandboxCalc.payoutIfWin, 2) : "—"}
                       </strong>
-                    </div>
-                  ) : null}
-                </div>
-
-                {/* Interactive Paper Fill / Resolve Box */}
-                {paperPos ? (
-                  <div className="ts-paper-active">
-                    <div className="ts-paper-active-top">
-                      <span>
-                        Open paper position: <strong>{paperPos.sideLabel}</strong> ({paperPos.shares.toFixed(1)}{" "}
-                        shares @ {paperPos.entryCents.toFixed(1)}¢)
+                      <span className="ts-flat-sub mono">
+                        {sandboxCalc.activeShares > 0
+                          ? `+${fmtUsd(sandboxCalc.netProfitIfWin, 2)} (${sandboxCalc.mult.toFixed(2)}x)`
+                          : "No liquidity"}
                       </span>
                     </div>
-                    <div className="ts-paper-actions">
-                      <button
-                        type="button"
-                        className="ts-paper-btn ts-paper-btn-win"
-                        onClick={() => resolvePaperTrade("win")}
-                      >
-                        Resolve: Win
-                      </button>
-                      <button
-                        type="button"
-                        className="ts-paper-btn ts-paper-btn-tie"
-                        onClick={() => resolvePaperTrade("tie")}
-                      >
-                        50/50 Tie
-                      </button>
-                      <button
-                        type="button"
-                        className="ts-paper-btn ts-paper-btn-loss"
-                        onClick={() => resolvePaperTrade("loss")}
-                      >
-                        Resolve: Loss
-                      </button>
+                    <div className="ts-flat-cell">
+                      <span className="ts-flat-k">If wrong</span>
+                      <strong className="ts-outcome-big ts-neg mono">
+                        -{fmtUsd(sandboxCalc.activeCost || sandboxStake, 2)}
+                      </strong>
+                      <span className="ts-flat-sub">Max loss · no liquidation</span>
                     </div>
                   </div>
-                ) : (
-                  <div className="ts-sandbox-cta-row">
-                    <button
-                      id="place-paper-trade-btn"
-                      type="button"
-                      className="ts-subpage-refresh-btn ts-sandbox-primary-cta"
-                      disabled={sandboxCalc.isEmpty && sandboxOrderMode === "market"}
-                      onClick={placePaperTrade}
-                    >
-                      Test paper fill (${Math.min(sandboxStake, paperBalance).toFixed(0)})
-                    </button>
-                    <a
-                      href="https://app.tiny.xyz"
-                      target="_blank"
-                      rel="noreferrer"
-                      className="ts-see-more-btn"
-                    >
-                      Open Tiny ↗
-                    </a>
-                  </div>
-                )}
 
-                {lastOutcomeMsg ? (
-                  <div className="ts-paper-toast mono">{lastOutcomeMsg}</div>
-                ) : null}
+                  <div className="ts-eq-list">
+                    <div className="ts-eq-row">
+                      <span>All-in entry</span>
+                      <strong className="mono">
+                        {sandboxCalc.activeEntryCents !== null
+                          ? `${sandboxCalc.activeEntryCents.toFixed(1)}¢ / share`
+                          : "—"}
+                      </strong>
+                    </div>
+                    <div className="ts-eq-row">
+                      <span>Shares</span>
+                      <strong className="mono">{sandboxCalc.activeShares.toFixed(2)}</strong>
+                    </div>
+                    <div className="ts-eq-row">
+                      <span>Fee</span>
+                      <strong className="mono">
+                        {sandboxOrderMode === "limit" ? "$0.00" : fmtUsd(sandboxCalc.activeFeeUsd, 3)}
+                      </strong>
+                    </div>
+                    {sandboxCalc.extraSharesLimit > 0.05 ? (
+                      <div className="ts-eq-row">
+                        <span>Limit savings</span>
+                        <strong className="mono ts-pos">
+                          +{sandboxCalc.extraSharesLimit.toFixed(2)} sh (+
+                          {fmtUsd(sandboxCalc.extraSharesLimit, 2)})
+                        </strong>
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+
+                <div className="ts-lab-pane-foot">
+                  {paperPos ? (
+                    <div className="ts-paper-resolve-wrap">
+                      <div className="ts-paper-active-top mono">
+                        Open: <strong>{paperPos.sideLabel}</strong> · {paperPos.shares.toFixed(1)} sh
+                        @ {paperPos.entryCents.toFixed(1)}¢
+                      </div>
+                      <div className="ts-paper-actions">
+                        <button
+                          type="button"
+                          className="ts-paper-btn ts-paper-btn-win"
+                          onClick={() => resolvePaperTrade("win")}
+                        >
+                          Win
+                        </button>
+                        <button
+                          type="button"
+                          className="ts-paper-btn ts-paper-btn-tie"
+                          onClick={() => resolvePaperTrade("tie")}
+                        >
+                          Tie (50/50)
+                        </button>
+                        <button
+                          type="button"
+                          className="ts-paper-btn ts-paper-btn-loss"
+                          onClick={() => resolvePaperTrade("loss")}
+                        >
+                          Loss
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="ts-cta-grid">
+                      <button
+                        id="place-paper-trade-btn"
+                        type="button"
+                        className="ts-cta-primary"
+                        disabled={sandboxCalc.isEmpty && sandboxOrderMode === "market"}
+                        onClick={placePaperTrade}
+                      >
+                        Paper fill (${Math.min(sandboxStake, paperBalance).toFixed(0)})
+                      </button>
+                      <a
+                        href="https://app.tiny.xyz"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="ts-cta-secondary"
+                      >
+                        Open Tiny ↗
+                      </a>
+                    </div>
+                  )}
+
+                  {lastOutcomeMsg ? <div className="ts-paper-note mono">{lastOutcomeMsg}</div> : null}
+                </div>
               </div>
             </div>
           ) : null}
         </section>
       </ScrollReveal>
 
-      {/* ── MODULE 3: Interactive Fee Parabola + Bot vs Limit Reality ──── */}
+      {/* ── MODULE 3: Fee Parabola + Animated Grain Bots vs Discipline ──── */}
       <div className="ts-start-two-col">
         <ScrollReveal delayMs={40}>
-          <section className="ts-card ts-start-section ts-start-compact">
-            <div className="ts-start-head-tight">
-              <div>
-                <h2 className="ts-start-h2">Why 50¢ costs the most</h2>
-                <p className="ts-start-sub">
-                  Tiny&apos;s taker fee is parabolic: it peaks at 50¢ and shrinks near the edges.
-                </p>
-              </div>
-              <div className="ts-seg-control" role="group" aria-label="Fee schedule">
+          <section className="ts-card ts-lab-card ts-fee-card">
+            <div className="ts-lab-head ts-lab-head-inline">
+              <h2 className="ts-start-h2">Fee curve</h2>
+              <div className="ts-seg-grid ts-seg-2 ts-seg-compact" role="group" aria-label="Fee schedule">
                 <button
                   type="button"
                   className={`ts-seg-btn ${feeBps === 350 ? "ts-seg-btn-active" : ""}`}
@@ -1264,26 +1145,26 @@ export function StartLab({ snapshot, nowMs, onJumpToTab }: StartLabProps) {
               </div>
             </div>
 
-            <div className="ts-fee-svg-wrap">
-              <svg viewBox="0 0 360 132" className="ts-fee-svg" role="img" aria-label="Parabolic fee curve">
-                <line x1="20" x2="340" y1="108" y2="108" className="ts-mc-grid" />
+            <div className="ts-fee-body">
+              <svg viewBox="0 0 360 124" className="ts-fee-svg" role="img" aria-label="Parabolic fee curve">
+                <line x1="18" x2="342" y1="100" y2="100" className="ts-mc-grid" />
                 <path
                   d={
                     feeCurve.pts
                       .map((pt, i) => {
-                        const x = 20 + ((pt.p - 1) / 98) * 320;
-                        const y = 108 - (pt.feeCents / feeCurve.maxFee) * 82;
+                        const x = 18 + ((pt.p - 1) / 98) * 324;
+                        const y = 100 - (pt.feeCents / feeCurve.maxFee) * 78;
                         return `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`;
                       })
-                      .join(" ") + " L340,108 L20,108 Z"
+                      .join(" ") + " L342,100 L18,100 Z"
                   }
                   className="ts-fee-area"
                 />
                 <path
                   d={feeCurve.pts
                     .map((pt, i) => {
-                      const x = 20 + ((pt.p - 1) / 98) * 320;
-                      const y = 108 - (pt.feeCents / feeCurve.maxFee) * 82;
+                      const x = 18 + ((pt.p - 1) / 98) * 324;
+                      const y = 100 - (pt.feeCents / feeCurve.maxFee) * 78;
                       return `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`;
                     })
                     .join(" ")}
@@ -1291,58 +1172,58 @@ export function StartLab({ snapshot, nowMs, onJumpToTab }: StartLabProps) {
                   className="ts-fee-line"
                 />
                 {(() => {
-                  const x = 20 + ((feePriceCents - 1) / 98) * 320;
-                  const y = 108 - (feeCurve.curFeeCents / feeCurve.maxFee) * 82;
+                  const x = 18 + ((feePriceCents - 1) / 98) * 324;
+                  const y = 100 - (feeCurve.curFeeCents / feeCurve.maxFee) * 78;
                   return (
                     <>
-                      <line x1={x} x2={x} y1={y} y2={108} className="ts-mc-scrub" />
+                      <line x1={x} x2={x} y1={y} y2={100} className="ts-mc-scrub" />
                       <circle cx={x} cy={y} r={5} className="ts-mc-dot" />
                     </>
                   );
                 })()}
-                <text x="20" y="125" className="ts-mc-axis mono">
+                <text x="18" y="117" className="ts-mc-axis mono">
                   1¢
                 </text>
-                <text x="180" y="125" textAnchor="middle" className="ts-mc-axis mono">
-                  50¢ (peak)
+                <text x="180" y="117" textAnchor="middle" className="ts-mc-axis mono">
+                  50¢ peak
                 </text>
-                <text x="340" y="125" textAnchor="end" className="ts-mc-axis mono">
+                <text x="342" y="117" textAnchor="end" className="ts-mc-axis mono">
                   99¢
                 </text>
               </svg>
-            </div>
 
-            <div className="ts-slider-field">
-              <div className="ts-slider-top">
-                <label htmlFor="fee-price-slider" className="ts-slider-label">
-                  Share price
-                </label>
-                <span className="ts-slider-val mono">{feePriceCents}¢</span>
+              <div className="ts-slider-field">
+                <div className="ts-slider-top">
+                  <label htmlFor="fee-price-slider" className="ts-slider-label">
+                    Share price
+                  </label>
+                  <span className="ts-slider-val mono">{feePriceCents}¢</span>
+                </div>
+                <input
+                  id="fee-price-slider"
+                  type="range"
+                  min={2}
+                  max={98}
+                  step={1}
+                  value={feePriceCents}
+                  onChange={(e) => setFeePriceCents(Number(e.target.value))}
+                  className="ts-range"
+                />
               </div>
-              <input
-                id="fee-price-slider"
-                type="range"
-                min={2}
-                max={98}
-                step={1}
-                value={feePriceCents}
-                onChange={(e) => setFeePriceCents(Number(e.target.value))}
-                className="ts-range"
-              />
-            </div>
 
-            <div className="ts-mc-stats">
-              <div className="ts-mc-stat">
-                <span className="ts-mc-stat-k">Taker fee / share</span>
-                <strong className="ts-mc-stat-v mono">{feeCurve.curFeeCents.toFixed(2)}¢</strong>
-              </div>
-              <div className="ts-mc-stat">
-                <span className="ts-mc-stat-k">Fee on $20</span>
-                <strong className="ts-mc-stat-v mono">{fmtUsd(feeCurve.feeOn20, 2)}</strong>
-              </div>
-              <div className="ts-mc-stat">
-                <span className="ts-mc-stat-k">Win payout</span>
-                <strong className="ts-mc-stat-v mono">{feeCurve.mult.toFixed(2)}x</strong>
+              <div className="ts-flat-strip ts-strip-3">
+                <div className="ts-flat-cell">
+                  <span className="ts-flat-k">Fee / share</span>
+                  <strong className="ts-flat-v mono">{feeCurve.curFeeCents.toFixed(2)}¢</strong>
+                </div>
+                <div className="ts-flat-cell">
+                  <span className="ts-flat-k">Fee on $20</span>
+                  <strong className="ts-flat-v mono">{fmtUsd(feeCurve.feeOn20, 2)}</strong>
+                </div>
+                <div className="ts-flat-cell">
+                  <span className="ts-flat-k">Win payout</span>
+                  <strong className="ts-flat-v mono">{feeCurve.mult.toFixed(2)}x</strong>
+                </div>
               </div>
             </div>
           </section>
@@ -1351,8 +1232,8 @@ export function StartLab({ snapshot, nowMs, onJumpToTab }: StartLabProps) {
         <ScrollReveal delayMs={140}>
           <ArtPlate variant="grain" className="ts-grain-card" intensity={0.6}>
             <div className="ts-grain-head">
-              <h2 className="ts-grain-title">Bots vs Discipline on $20</h2>
-              <div className="ts-grain-tabs" role="group" aria-label="Compare trading approaches">
+              <h2 className="ts-grain-title">Bots vs discipline</h2>
+              <div className="ts-grain-seg" role="group" aria-label="Compare trading approaches">
                 {(Object.keys(STRATEGY_MODES) as StrategyKey[]).map((key) => (
                   <button
                     key={key}
@@ -1383,21 +1264,20 @@ export function StartLab({ snapshot, nowMs, onJumpToTab }: StartLabProps) {
               </ul>
             </div>
 
-            <div className="ts-grain-proof-row mono">
+            <div className="ts-grain-proof-grid mono">
               <button
                 type="button"
                 className="ts-grain-proof-btn"
                 onClick={() => onJumpToTab?.("onchain")}
               >
-                {snapshot.onchain.solvent ? "100% 1:1 Backed" : "Vault Check"} ↗
+                {snapshot.onchain.solvent ? "100% Backed" : "Vault Check"} ↗
               </button>
               <button
                 type="button"
                 className="ts-grain-proof-btn"
                 onClick={() => onJumpToTab?.("settlements")}
               >
-                {snapshot.totals.verifiedSettlements}/{snapshot.totals.totalSettlements} Oracle
-                Verified ↗
+                {snapshot.totals.verifiedSettlements}/{snapshot.totals.totalSettlements} Verified ↗
               </button>
             </div>
           </ArtPlate>
