@@ -15,13 +15,13 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "TinyScope — Live Tiny Exchange Analytics & Microstructure",
+  title: "TinyScope — Live Tiny Exchange Liquidity & Solvency",
   description:
-    "Real-time public liquidity, orderbook depth, fee/delay configuration matrix, automated exchange canaries, oracle settlements, and Monad on-chain CollateralVault solvency for Tiny Exchange.",
+    "Real-time public orderbook liquidity, fee-adjusted slippage simulator, verified oracle settlements, and Monad 1:1 CollateralVault solvency for Tiny Exchange.",
   openGraph: {
-    title: "TinyScope — Live Tiny Exchange Analytics",
+    title: "TinyScope — Live Tiny Exchange Liquidity & Solvency",
     description:
-      "Public orderbook microstructure, on-chain Monad Open Interest & Vault solvency, exchange parameter matrix, and verified settlement tape for Tiny Exchange.",
+      "Public orderbook depth, fee-adjusted execution impact simulator, verified oracle settlements, and Monad 1:1 CollateralVault proof of reserves for Tiny Exchange.",
     type: "website",
   },
 };

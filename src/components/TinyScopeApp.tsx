@@ -10,15 +10,14 @@ import {
   fmtPriceValue,
   fmtRelTime,
   fmtUsd,
-  shortHex,
 } from "./Formatters";
 
 interface TinyScopeAppProps {
   initialSnapshot: TinyScopeSnapshot;
 }
 
-type ActiveTab = "liquidity" | "config" | "settlements" | "onchain";
-type SortKey = "oi" | "spread-asc" | "spread-desc" | "depth" | "delay" | "closing";
+type ActiveTab = "liquidity" | "settlements" | "onchain";
+type SortKey = "oi" | "depth" | "spread-asc" | "spread-desc" | "closing";
 type SettlementFilter = "all" | "crypto" | "oil" | "sports" | "ties";
 
 const CATEGORY_FILTERS: Array<{ value: "all" | MarketCategory; label: string }> = [
@@ -76,7 +75,7 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
     return () => window.clearInterval(id);
   }, [autoRefresh, fetchLatest]);
 
-  // 1s local clock tick for relative timestamps & countdowns (client-only after hydration)
+  // 1s local clock tick for relative timestamps & countdowns
   useEffect(() => {
     const id = window.setInterval(() => setNowMs(Date.now()), 1_000);
     return () => window.clearInterval(id);
@@ -99,6 +98,12 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
       switch (sortBy) {
         case "oi":
           return b.openInterestUsd - a.openInterestUsd || a.slug.localeCompare(b.slug);
+        case "depth":
+          return (
+            b.totalBidDepthUsd +
+            b.totalAskDepthUsd -
+            (a.totalBidDepthUsd + a.totalAskDepthUsd)
+          );
         case "spread-asc": {
           const sa = a.spreadCents ?? 9999;
           const sb = b.spreadCents ?? 9999;
@@ -109,14 +114,6 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
           const sb = b.spreadCents ?? -1;
           return sb - sa || b.openInterestUsd - a.openInterestUsd;
         }
-        case "depth":
-          return (
-            b.totalBidDepthUsd +
-            b.totalAskDepthUsd -
-            (a.totalBidDepthUsd + a.totalAskDepthUsd)
-          );
-        case "delay":
-          return (b.takerDelayMs ?? -1) - (a.takerDelayMs ?? -1);
         case "closing": {
           const ta = a.plannedTradingEnd ? Date.parse(a.plannedTradingEnd) : Number.MAX_SAFE_INTEGER;
           const tb = b.plannedTradingEnd ? Date.parse(b.plannedTradingEnd) : Number.MAX_SAFE_INTEGER;
@@ -164,20 +161,6 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
       .slice(0, 12);
   }, [snapshot.markets]);
 
-  const activeWarnings = useMemo(
-    () => snapshot.canaries.filter((c) => c.severity !== "ok"),
-    [snapshot.canaries],
-  );
-
-  const canaryBadgeClass =
-    snapshot.totals.canaryAlertCount > 0
-      ? "ts-tab-badge-alert"
-      : snapshot.totals.canaryWarnCount > 0
-        ? "ts-tab-badge-warn"
-        : "";
-
-  const canaryBadgeCount = snapshot.totals.canaryAlertCount + snapshot.totals.canaryWarnCount;
-
   return (
     <div className="ts-shell">
       {/* Top Masthead */}
@@ -193,7 +176,7 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
             </span>
             <h1 className="ts-brand-title">
               TinyScope
-              <span className="ts-brand-sub">Tiny Exchange · Monad Microstructure</span>
+              <span className="ts-brand-sub">Tiny Exchange · Liquidity &amp; Solvency</span>
             </h1>
           </div>
 
@@ -249,13 +232,44 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
         <div className="ts-container">
           <div className="ts-pulse-grid">
             <div className="ts-pulse-cell">
-              <span className="ts-pulse-label">Live Open Interest</span>
+              <span className="ts-pulse-label">Visible Book Depth</span>
               <span className="ts-pulse-value mono">
-                {fmtUsd(snapshot.onchain.totalTradingOiUsd)}
+                {fmtCompactUsd(snapshot.totals.totalBookDepthUsd)}
               </span>
               <span className="ts-pulse-sub mono">
-                Locked across {snapshot.totals.openMarkets} open markets
+                {snapshot.totals.quotedMarkets}/{snapshot.totals.openMarkets} markets two-sided
               </span>
+            </div>
+
+            <div className="ts-pulse-cell">
+              <span className="ts-pulse-label">Active Markets</span>
+              <span className="ts-pulse-value mono">{snapshot.totals.openMarkets}</span>
+              <span className="ts-pulse-sub">Crypto · Oil · NBA · NHL · NFL</span>
+            </div>
+
+            <div className="ts-pulse-cell">
+              <span className="ts-pulse-label">Median Spread</span>
+              <span className="ts-pulse-value mono">
+                {snapshot.totals.medianSpreadCents !== null
+                  ? `${snapshot.totals.medianSpreadCents.toFixed(1)}¢`
+                  : "—"}
+              </span>
+              <span className="ts-pulse-sub">Across live quoted books</span>
+            </div>
+
+            <div className="ts-pulse-cell">
+              <span className="ts-pulse-label">
+                <span>Oracle Finality</span>
+                <span className="ts-badge ts-badge-ok mono">
+                  {snapshot.totals.verifiedSettlements}/{snapshot.totals.totalSettlements} Verified
+                </span>
+              </span>
+              <span className="ts-pulse-value mono">
+                {snapshot.totals.medianResolutionSec !== null
+                  ? `${snapshot.totals.medianResolutionSec.toFixed(1)}s`
+                  : "—"}
+              </span>
+              <span className="ts-pulse-sub">Median close → on-chain settle</span>
             </div>
 
             <div className="ts-pulse-cell">
@@ -273,48 +287,13 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
                       : "Deficit"}
                 </span>
               </span>
-              <span className="ts-pulse-value mono">{fmtUsd(snapshot.onchain.vaultUsdcUsd)}</span>
-              <span className="ts-pulse-sub mono">
-                Delta: {snapshot.onchain.solvencyDeltaUsd >= 0 ? "+" : ""}
-                {fmtUsd(snapshot.onchain.solvencyDeltaUsd, 4)} USDC
-              </span>
-            </div>
-
-            <div className="ts-pulse-cell">
-              <span className="ts-pulse-label">Protocol Fee Revenue</span>
               <span className="ts-pulse-value mono">
-                {fmtUsd(snapshot.onchain.cumulativeFeesUsd)}
+                {snapshot.onchain.solvent ? "100% Backed" : "Check Vault"}
               </span>
               <span className="ts-pulse-sub mono">
-                feeRecipient {shortHex(snapshot.onchain.feeRecipientAddress, 5, 4)}
+                Monad CollateralVault · {snapshot.onchain.solvencyDeltaUsd >= 0 ? "+" : ""}
+                {fmtUsd(snapshot.onchain.solvencyDeltaUsd, 2)} delta
               </span>
-            </div>
-
-            <div className="ts-pulse-cell">
-              <span className="ts-pulse-label">Visible Book Depth</span>
-              <span className="ts-pulse-value mono">
-                {fmtCompactUsd(snapshot.totals.totalBookDepthUsd)}
-              </span>
-              <span className="ts-pulse-sub mono">
-                {snapshot.totals.quotedMarkets}/{snapshot.totals.openMarkets} markets two-sided
-              </span>
-            </div>
-
-            <div className="ts-pulse-cell">
-              <span className="ts-pulse-label">Spread / Oracle Speed</span>
-              <span className="ts-pulse-value mono">
-                {snapshot.totals.medianSpreadCents !== null
-                  ? `${snapshot.totals.medianSpreadCents.toFixed(1)}¢`
-                  : "—"}
-                <span style={{ color: "var(--ink-muted)", fontWeight: 400, fontSize: 15 }}>
-                  {" "}
-                  /{" "}
-                  {snapshot.totals.medianResolutionSec !== null
-                    ? `${snapshot.totals.medianResolutionSec.toFixed(1)}s`
-                    : "—"}
-                </span>
-              </span>
-              <span className="ts-pulse-sub">Median spread · close→chain</span>
             </div>
           </div>
         </div>
@@ -345,7 +324,7 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
                     </span>
                   </div>
                   <div className="ts-rollup-metrics mono">
-                    <span>OI {fmtCompactUsd(r.totalOiUsd)}</span>
+                    <span>Depth {fmtCompactUsd(r.totalDepthUsd)}</span>
                     <span>
                       {r.medianSpreadCents !== null ? `${r.medianSpreadCents.toFixed(1)}¢` : "—"}
                     </span>
@@ -366,22 +345,8 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
                 className={`ts-tab ${activeTab === "liquidity" ? "ts-tab-active" : ""}`}
                 onClick={() => setActiveTab("liquidity")}
               >
-                Markets & Liquidity
+                Markets &amp; Liquidity
                 <span className="ts-tab-badge mono">{snapshot.totals.openMarkets}</span>
-              </button>
-
-              <button
-                id="tab-config"
-                type="button"
-                role="tab"
-                aria-selected={activeTab === "config"}
-                className={`ts-tab ${activeTab === "config" ? "ts-tab-active" : ""}`}
-                onClick={() => setActiveTab("config")}
-              >
-                Config & Canaries
-                <span className={`ts-tab-badge mono ${canaryBadgeClass}`}>
-                  {canaryBadgeCount === 0 ? "6/6 OK" : `${canaryBadgeCount} flagged`}
-                </span>
               </button>
 
               <button
@@ -392,7 +357,7 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
                 className={`ts-tab ${activeTab === "settlements" ? "ts-tab-active" : ""}`}
                 onClick={() => setActiveTab("settlements")}
               >
-                Settlements & Oracle
+                Settlements &amp; Oracle
                 <span className="ts-tab-badge mono">{snapshot.settlements.length}</span>
               </button>
 
@@ -414,31 +379,6 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
                 : `Updated ${fmtRelTime(snapshot.generatedAt, nowMs)} (${snapshot.fetchMs}ms)`}
             </div>
           </div>
-
-          {/* Compact Live Canary Banner when warnings/alerts exist */}
-          {activeTab === "liquidity" && activeWarnings.length > 0 ? (
-            <div className="ts-canary-banner" role="status">
-              <div className="ts-canary-banner-left">
-                <span
-                  className={`ts-dot ${
-                    snapshot.totals.canaryAlertCount > 0 ? "ts-dot-alert" : "ts-dot-warn"
-                  }`}
-                />
-                <span>
-                  <strong>Canary Notice:</strong>{" "}
-                  {activeWarnings.map((w) => `${w.label} (${w.summary})`).join(" · ")}
-                </span>
-              </div>
-              <button
-                id="jump-to-canaries"
-                type="button"
-                className="ts-canary-link"
-                onClick={() => setActiveTab("config")}
-              >
-                Inspect diagnostics →
-              </button>
-            </div>
-          ) : null}
 
           {/* VIEW 1: Markets & Liquidity */}
           {activeTab === "liquidity" ? (
@@ -487,10 +427,9 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
                     aria-label="Sort markets"
                   >
                     <option value="oi">Sort: Open Interest</option>
+                    <option value="depth">Sort: Book Depth</option>
                     <option value="spread-asc">Sort: Tightest Spread</option>
                     <option value="spread-desc">Sort: Widest Spread</option>
-                    <option value="depth">Sort: Book Depth</option>
-                    <option value="delay">Sort: Taker Delay</option>
                     <option value="closing">Sort: Closing Soon</option>
                   </select>
                 </div>
@@ -503,7 +442,7 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
                       Active Orderbooks ({filteredMarkets.length})
                     </span>
                     <span className="ts-panel-sub">
-                      Click any market to inspect depth ladder & fee-adjusted impact
+                      Click any market to inspect depth ladder &amp; fee-adjusted impact
                     </span>
                   </div>
                   <div className="ts-table-wrap">
@@ -516,7 +455,7 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
                           <th className="ts-num">$50 Impact</th>
                           <th className="ts-num">Book Depth</th>
                           <th className="ts-num">On-Chain OI</th>
-                          <th className="ts-num">Delay / Fee</th>
+                          <th className="ts-num">Taker Fee</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -563,9 +502,7 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
                                 </td>
 
                                 <td className="ts-num mono">
-                                  {m.crossed ? (
-                                    <span className="ts-badge ts-badge-alert">CROSSED</span>
-                                  ) : m.spreadCents !== null ? (
+                                  {m.spreadCents !== null ? (
                                     <span
                                       className={
                                         m.spreadCents <= 4
@@ -603,21 +540,10 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
                                 </td>
 
                                 <td className="ts-num mono">
-                                  <span
-                                    className={`ts-badge ${
-                                      (m.category === "nba" ||
-                                        m.category === "nhl" ||
-                                        m.category === "nfl") &&
-                                      m.takerDelayMs !== null &&
-                                      m.takerDelayMs < 150
-                                        ? "ts-badge-warn"
-                                        : "ts-badge-neutral"
-                                    }`}
-                                  >
-                                    {m.takerDelayMs !== null ? `${m.takerDelayMs}ms` : "—"}
+                                  <span className="ts-badge ts-badge-neutral">
                                     {m.feeRateBps !== null
-                                      ? ` · ${(m.feeRateBps / 100).toFixed(1)}%`
-                                      : ""}
+                                      ? `${(m.feeRateBps / 100).toFixed(1)}%`
+                                      : "—"}
                                   </span>
                                 </td>
                               </tr>
@@ -639,106 +565,7 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
             </>
           ) : null}
 
-          {/* VIEW 2: Config & Canaries */}
-          {activeTab === "config" ? (
-            <>
-              <section className="ts-canary-grid" aria-label="Automated exchange canary checks">
-                {snapshot.canaries.map((c) => (
-                  <div key={c.id} className="ts-canary-card">
-                    <div className="ts-canary-card-head">
-                      <span className="ts-canary-name">{c.label}</span>
-                      <span
-                        className={`ts-badge mono ${
-                          c.severity === "ok"
-                            ? "ts-badge-ok"
-                            : c.severity === "warn"
-                              ? "ts-badge-warn"
-                              : "ts-badge-alert"
-                        }`}
-                      >
-                        <span className={`ts-dot ts-dot-${c.severity}`} />
-                        {c.summary}
-                      </span>
-                    </div>
-                    <p className="ts-canary-detail">{c.detail}</p>
-                  </div>
-                ))}
-              </section>
-
-              <div className="ts-panel">
-                <div className="ts-panel-head">
-                  <div>
-                    <div className="ts-panel-title">Live Exchange Parameter Matrix</div>
-                    <div className="ts-panel-sub">
-                      Cross-referenced live between Silkroad catalog (feeTerms / bookParameters) and
-                      feed.tiny.xyz engine cards
-                    </div>
-                  </div>
-                </div>
-                <div className="ts-table-wrap">
-                  <table className="ts-table">
-                    <thead>
-                      <tr>
-                        <th>Series Group</th>
-                        <th className="ts-num">Markets</th>
-                        <th className="ts-num">Taker Delay</th>
-                        <th className="ts-num">Delay Floor</th>
-                        <th className="ts-num">Taker Fee</th>
-                        <th className="ts-num">Maker Rebate</th>
-                        <th className="ts-num">Tick</th>
-                        <th className="ts-num">Avg Spread</th>
-                        <th className="ts-num">Group OI</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {snapshot.configGroups.map((g) => (
-                        <tr key={g.key}>
-                          <td>
-                            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                              <strong>{g.groupLabel}</strong>
-                              {g.hasDelaySplit ? (
-                                <span className="ts-badge ts-badge-warn">Split Delay</span>
-                              ) : null}
-                            </div>
-                          </td>
-                          <td className="ts-num mono">{g.marketCount}</td>
-                          <td className="ts-num mono">
-                            <span
-                              className={`ts-badge ${
-                                g.hasDelaySplit ? "ts-badge-warn" : "ts-badge-neutral"
-                              }`}
-                            >
-                              {g.takerDelayMs !== null ? `${g.takerDelayMs}ms` : "—"}
-                            </span>
-                          </td>
-                          <td className="ts-num mono">{g.takerDelayFloorMs}ms</td>
-                          <td className="ts-num mono">
-                            {g.feeRateBps !== null
-                              ? `${g.feeRateBps} bps (exp ${g.feeExponent})`
-                              : "—"}
-                          </td>
-                          <td className="ts-num mono">
-                            {g.makerRebatePpm !== null
-                              ? `${(g.makerRebatePpm / 10_000).toFixed(1)}% (${g.makerRebatePpm.toLocaleString("en-US")} ppm)`
-                              : "Omitted"}
-                          </td>
-                          <td className="ts-num mono">
-                            {g.tickSizePpm !== null ? `${(g.tickSizePpm / 10_000).toFixed(1)}¢` : "—"}
-                          </td>
-                          <td className="ts-num mono">
-                            {g.avgSpreadCents !== null ? `${g.avgSpreadCents.toFixed(1)}¢` : "—"}
-                          </td>
-                          <td className="ts-num mono">{fmtUsd(g.totalOiUsd)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </>
-          ) : null}
-
-          {/* VIEW 3: Settlements & Oracle Tape */}
+          {/* VIEW 2: Settlements & Oracle Tape */}
           {activeTab === "settlements" ? (
             <>
               <div className="ts-toolbar">
@@ -764,7 +591,7 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
                   ))}
                 </div>
                 <span className="ts-panel-sub mono">
-                  Exact integer openPrice/closePrice & sports score audit
+                  Exact integer openPrice/closePrice &amp; official score verification
                 </span>
               </div>
 
@@ -859,14 +686,6 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
                               >
                                 {s.verified ? "Verified" : "Mismatch"}
                               </span>
-                              {s.hadHold ? (
-                                <span
-                                  className="ts-badge ts-badge-warn"
-                                  style={{ marginLeft: 6 }}
-                                >
-                                  Hold
-                                </span>
-                              ) : null}
                             </td>
 
                             <td className="ts-num mono ts-muted">
@@ -882,13 +701,13 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
             </>
           ) : null}
 
-          {/* VIEW 4: On-Chain Solvency & Contracts */}
+          {/* VIEW 3: On-Chain Solvency & Contracts */}
           {activeTab === "onchain" ? (
             <>
               <div className="ts-onchain-grid">
                 <div className="ts-panel">
                   <div className="ts-panel-head">
-                    <span className="ts-panel-title">Monad CollateralVault Conservation Check</span>
+                    <span className="ts-panel-title">Monad CollateralVault Proof of Reserves</span>
                     <span
                       className={`ts-badge mono ${
                         snapshot.onchain.solvent ? "ts-badge-ok" : "ts-badge-alert"
@@ -911,7 +730,7 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
                       </strong>
                     </div>
                     <div className="ts-eq-row">
-                      <span>Unaccounted Delta (Vault − Open OI)</span>
+                      <span>Reserve Delta (Vault − Locked OI)</span>
                       <strong
                         className={`mono ${
                           snapshot.onchain.solvent ? "ts-bid" : "ts-ask"
@@ -922,14 +741,18 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
                       </strong>
                     </div>
                     <div className="ts-eq-row">
-                      <span>Cumulative Protocol Fee Revenue (feeRecipient USDC)</span>
-                      <strong className="mono">
-                        {fmtUsd(snapshot.onchain.cumulativeFeesUsd, 2)}
+                      <span>TinyExchange Contract State</span>
+                      <strong
+                        className={`mono ${
+                          snapshot.onchain.paused ? "ts-ask" : "ts-bid"
+                        }`}
+                      >
+                        {snapshot.onchain.paused ? "Paused" : "Active (1:1 Backed)"}
                       </strong>
                     </div>
                     <p className="ts-canary-detail">
-                      Every balance above is read live via Monad Mainnet (Chain ID 143) Multicall3
-                      in a single atomic RPC call. Zero API keys or gated endpoints are used.
+                      Verified live via Monad Mainnet (Chain ID 143) Multicall3 in a single atomic
+                      RPC call. Zero API keys or private endpoints are used.
                     </p>
                   </div>
                 </div>
@@ -993,7 +816,7 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
                   <table className="ts-table">
                     <thead>
                       <tr>
-                        <th>Contract / Role</th>
+                        <th>Contract</th>
                         <th>Address</th>
                         <th>Purpose</th>
                       </tr>
@@ -1003,7 +826,7 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
                         [
                           "TinyExchange (UUPS Proxy)",
                           snapshot.onchain.exchangeAddress,
-                          "Order matching, EIP-712 verification, positions & redemptions",
+                          "Order settlement, EIP-712 verification, positions & redemptions",
                         ],
                         [
                           "CollateralVault",
@@ -1013,22 +836,12 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
                         [
                           "MarketRegistry",
                           snapshot.onchain.registryAddress,
-                          "Canonical question/market IDs, whitelisted oracles & payouts",
+                          "Canonical market IDs, whitelisted oracles & payouts",
                         ],
                         [
                           "USDC (Collateral)",
                           snapshot.onchain.usdcAddress,
                           "6-decimal ERC-20 settlement collateral",
-                        ],
-                        [
-                          "FeeRecipient",
-                          snapshot.onchain.feeRecipientAddress,
-                          "Receives exchange taker fees on Monad",
-                        ],
-                        [
-                          "Exchange Owner",
-                          snapshot.onchain.ownerAddress,
-                          "Protocol admin / role authority",
                         ],
                       ].map(([name, addr, desc]) => (
                         <tr key={name}>

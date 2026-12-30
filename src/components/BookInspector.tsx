@@ -71,9 +71,6 @@ export function BookInspector({ market, onClose }: BookInspectorProps) {
         <div style={{ minWidth: 0 }}>
           <div className="ts-market-top" style={{ marginBottom: 4 }}>
             <span className="ts-series-tag">{market.seriesLabel}</span>
-            <span className="ts-badge ts-badge-neutral mono">
-              {market.takerDelayMs !== null ? `${market.takerDelayMs}ms` : "—"}
-            </span>
             {market.feeRateBps !== null ? (
               <span className="ts-badge ts-badge-neutral mono">
                 {(market.feeRateBps / 100).toFixed(2)}% fee
@@ -101,13 +98,13 @@ export function BookInspector({ market, onClose }: BookInspectorProps) {
         </div>
         <div className="ts-meta-cell">
           <span className="ts-meta-label">
-            {market.openPrice ? "Official Open" : "Maker Rebate"}
+            {market.openPrice ? "Official Open" : "Tick Size"}
           </span>
           <span className="ts-meta-val mono">
             {market.openPrice
               ? fmtPriceValue(market.openPrice)
-              : market.makerRebatePpm !== null
-                ? `${(market.makerRebatePpm / 10_000).toFixed(1)}%`
+              : market.tickSizePpm !== null
+                ? `${(market.tickSizePpm / 10_000).toFixed(1)}¢`
                 : "—"}
           </span>
         </div>
@@ -167,7 +164,10 @@ export function BookInspector({ market, onClose }: BookInspectorProps) {
             Mid: <strong>{fmtCentsFromPpm(market.midPpm)}</strong>
           </span>
           <span>
-            Spread: <strong>{market.spreadCents !== null ? `${market.spreadCents.toFixed(1)}¢` : "—"}</strong>
+            Spread:{" "}
+            <strong>
+              {market.spreadCents !== null ? `${market.spreadCents.toFixed(1)}¢` : "—"}
+            </strong>
           </span>
         </div>
 

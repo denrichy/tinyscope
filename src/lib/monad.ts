@@ -1,7 +1,7 @@
 /**
- * Zero-dependency Monad RPC + Multicall3 reader for Tiny Exchange on-chain state.
- * Reads CollateralVault USDC balance, FeeRecipient cumulative USDC revenue,
- * TinyExchange pause/owner state, and per-market locked collateral (OI) in 1 RPC batch.
+ * Zero-dependency Monad RPC + Multicall3 reader for Tiny Exchange public solvency state.
+ * Reads CollateralVault USDC balance, TinyExchange paused() state,
+ * and per-market locked collateral (OI) in 1 atomic RPC batch.
  */
 
 export const MONAD_RPC_URL = "https://rpc.monad.xyz";
@@ -13,7 +13,6 @@ export const CONTRACTS = {
   VAULT: "0x41201b6ec8cccf0cf372f3f652bf66b01e991e5d",
   REGISTRY: "0xf1f6c88f91afdc1d44c0b438cb259b81c4bee5bb",
   USDC: "0x754704bc059f8c67012fed69bc8a327a5aafb603",
-  DEFAULT_FEE_RECIPIENT: "0xf1111143668d13e965a363537104c75b81aa44ed",
 } as const;
 
 const SEL = {
@@ -21,8 +20,6 @@ const SEL = {
   BALANCE_OF: "70a08231", // balanceOf(address)
   GET_LOCKED: "0457077f", // getLockedCollateral(bytes32)
   PAUSED: "5c975abb", // paused()
-  FEE_RECIPIENT: "46904840", // feeRecipient()
-  OWNER: "8da5cb5b", // owner()
 } as const;
 
 interface Call3 {
@@ -48,9 +45,6 @@ function padBytes32(b32: string): string {
 }
 
 function encodeAggregate3(calls: Call3[]): string {
-  // ABI: aggregate3((address target, bool allowFailure, bytes callData)[])
-  // Head: offset to dynamic array = 0x20
-  // Array: length + offsets[n] + encoded tuples[n]
   const n = calls.length;
   const encodedTuples: string[] = [];
 
@@ -59,7 +53,6 @@ function encodeAggregate3(calls: Call3[]): string {
     const byteLen = dataHex.length / 2;
     const paddedData =
       byteLen === 0 ? "" : dataHex.padEnd(Math.ceil(byteLen / 32) * 64, "0");
-    // Tuple head: target (32) + allowFailure (32) + offset to bytes (0x60 = 96)
     const tuple =
       padAddress(c.target) +
       padUint(c.allowFailure ? 1 : 0) +
@@ -69,7 +62,6 @@ function encodeAggregate3(calls: Call3[]): string {
     encodedTuples.push(tuple);
   }
 
-  // Offsets inside the array body (relative to start of offsets table)
   let cursorBytes = n * 32;
   const offsets: string[] = [];
   for (const t of encodedTuples) {
@@ -92,7 +84,7 @@ function decodeAggregate3(hexResult: string): Aggregate3Result[] {
   const readUint = (byteOffset: number): number =>
     Number(BigInt("0x" + raw.slice(byteOffset * 2, byteOffset * 2 + 64)));
 
-  const arrayOffset = readUint(0); // usually 32
+  const arrayOffset = readUint(0);
   const length = readUint(arrayOffset);
   const offsetsBase = arrayOffset + 32;
 
@@ -113,11 +105,6 @@ function decodeAggregate3(hexResult: string): Aggregate3Result[] {
 function parseUint256(hexNoPrefix: string): bigint {
   if (!hexNoPrefix || hexNoPrefix.length === 0) return 0n;
   return BigInt("0x" + hexNoPrefix.slice(0, 64));
-}
-
-function parseAddress(hexNoPrefix: string): string {
-  if (!hexNoPrefix || hexNoPrefix.length < 64) return "0x0000000000000000000000000000000000000000";
-  return "0x" + hexNoPrefix.slice(24, 64).toLowerCase();
 }
 
 async function rpcBatch(
@@ -149,34 +136,23 @@ async function rpcBatch(
 export interface OnChainBatchRead {
   blockNumber: number;
   paused: boolean;
-  ownerAddress: string;
-  feeRecipientAddress: string;
   vaultUsdcUsd: number;
-  cumulativeFeesUsd: number;
   lockedByMarketId: Map<string, number>;
 }
 
 /**
- * Fetches all on-chain Tiny Exchange protocol state + per-market OI in 1 Monad RPC batch.
+ * Fetches CollateralVault solvency + per-market locked OI in 1 atomic Monad RPC batch.
  */
 export async function fetchMonadOnChainState(marketIds: string[]): Promise<OnChainBatchRead> {
   const metaCalls: Call3[] = [
     { target: CONTRACTS.EXCHANGE, allowFailure: true, callData: SEL.PAUSED },
-    { target: CONTRACTS.EXCHANGE, allowFailure: true, callData: SEL.OWNER },
-    { target: CONTRACTS.EXCHANGE, allowFailure: true, callData: SEL.FEE_RECIPIENT },
     {
       target: CONTRACTS.USDC,
       allowFailure: true,
       callData: SEL.BALANCE_OF + padAddress(CONTRACTS.VAULT),
     },
-    {
-      target: CONTRACTS.USDC,
-      allowFailure: true,
-      callData: SEL.BALANCE_OF + padAddress(CONTRACTS.DEFAULT_FEE_RECIPIENT),
-    },
   ];
 
-  // Chunk market lockedCollateral calls so each Multicall3 stays well under gas limits
   const chunkSize = 140;
   const chunks: Call3[][] = [];
   const marketCalls: Call3[] = marketIds.map((mid) => ({
@@ -208,35 +184,7 @@ export async function fetchMonadOnChainState(marketIds: string[]): Promise<OnCha
   }
 
   const paused = decoded[0]?.success ? parseUint256(decoded[0].returnData) !== 0n : false;
-  const ownerAddress = decoded[1]?.success
-    ? parseAddress(decoded[1].returnData)
-    : "0x0000000000000000000000000000000000000000";
-  const feeRecipientAddress = decoded[2]?.success
-    ? parseAddress(decoded[2].returnData)
-    : CONTRACTS.DEFAULT_FEE_RECIPIENT;
-  const vaultUsdcUsd = decoded[3]?.success ? Number(parseUint256(decoded[3].returnData)) / 1e6 : 0;
-  let cumulativeFeesUsd = decoded[4]?.success
-    ? Number(parseUint256(decoded[4].returnData)) / 1e6
-    : 0;
-
-  // If feeRecipient ever rotated away from default, fetch its live USDC balance
-  if (
-    feeRecipientAddress !== "0x0000000000000000000000000000000000000000" &&
-    feeRecipientAddress.toLowerCase() !== CONTRACTS.DEFAULT_FEE_RECIPIENT.toLowerCase()
-  ) {
-    const feeRes = await rpcBatch([
-      {
-        method: "eth_call",
-        params: [
-          { to: CONTRACTS.USDC, data: "0x" + SEL.BALANCE_OF + padAddress(feeRecipientAddress) },
-          "latest",
-        ],
-      },
-    ]);
-    if (feeRes[0]?.result) {
-      cumulativeFeesUsd = Number(parseUint256(feeRes[0].result.replace(/^0x/i, ""))) / 1e6;
-    }
-  }
+  const vaultUsdcUsd = decoded[1]?.success ? Number(parseUint256(decoded[1].returnData)) / 1e6 : 0;
 
   const lockedByMarketId = new Map<string, number>();
   for (let i = 0; i < marketIds.length; i++) {
@@ -248,10 +196,7 @@ export async function fetchMonadOnChainState(marketIds: string[]): Promise<OnCha
   return {
     blockNumber,
     paused,
-    ownerAddress,
-    feeRecipientAddress,
     vaultUsdcUsd,
-    cumulativeFeesUsd,
     lockedByMarketId,
   };
 }

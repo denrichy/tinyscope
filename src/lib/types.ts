@@ -31,15 +31,9 @@ export interface MarketRow {
   plannedTradingEnd: string | null;
   openPrice: string | null;
   state: string;
-  tradingMode: string;
-  takerDelayMs: number | null;
-  takerDelayFloorMs: number;
   feeRateBps: number | null;
   feeExponent: number;
-  makerRebatePpm: number | null;
   tickSizePpm: number | null;
-  feeCategory: string;
-  shard: number | null;
   bestBidPpm: number | null;
   bestAskPpm: number | null;
   midPpm: number | null;
@@ -55,37 +49,9 @@ export interface MarketRow {
   impactBuy10Cents: number | null;
   impactBuy50Cents: number | null;
   impactBuy100Cents: number | null;
-  crossed: boolean;
   openInterestUsd: number;
   bids: BookLevel[];
   asks: BookLevel[];
-}
-
-export interface ConfigGroup {
-  key: string;
-  groupLabel: string;
-  feeCategory: string;
-  takerDelayMs: number | null;
-  takerDelayFloorMs: number;
-  feeRateBps: number | null;
-  feeExponent: number;
-  makerRebatePpm: number | null;
-  tickSizePpm: number | null;
-  marketCount: number;
-  totalOiUsd: number;
-  avgSpreadCents: number | null;
-  sampleSlugs: string[];
-  hasDelaySplit: boolean;
-}
-
-export type CanarySeverity = "ok" | "warn" | "alert";
-
-export interface CanaryCheck {
-  id: string;
-  label: string;
-  severity: CanarySeverity;
-  summary: string;
-  detail: string;
 }
 
 export interface SettlementRow {
@@ -105,7 +71,6 @@ export interface SettlementRow {
   plannedTradingEnd: string | null;
   verified: boolean;
   scoreSummary: string | null;
-  hadHold: boolean;
 }
 
 export interface OnChainSummary {
@@ -116,14 +81,11 @@ export interface OnChainSummary {
   vaultAddress: string;
   registryAddress: string;
   usdcAddress: string;
-  feeRecipientAddress: string;
-  ownerAddress: string;
   paused: boolean;
   vaultUsdcUsd: number;
   totalTradingOiUsd: number;
   solvencyDeltaUsd: number;
   solvent: boolean;
-  cumulativeFeesUsd: number;
 }
 
 export interface VenueSummary {
@@ -156,13 +118,10 @@ export interface TinyScopeSnapshot {
     totalBookDepthUsd: number;
     medianSpreadCents: number | null;
     medianResolutionSec: number | null;
-    orphanedApprovedCount: number;
-    canaryAlertCount: number;
-    canaryWarnCount: number;
+    verifiedSettlements: number;
+    totalSettlements: number;
   };
   categoryRollups: CategoryRollup[];
   markets: MarketRow[];
-  configGroups: ConfigGroup[];
-  canaries: CanaryCheck[];
   settlements: SettlementRow[];
 }

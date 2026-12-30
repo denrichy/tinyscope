@@ -2,9 +2,7 @@ import { CONTRACTS, MONAD_CHAIN_ID, fetchMonadOnChainState } from "./monad";
 import { median, simulateMarketBuy } from "./tiny-math";
 import type {
   BookLevel,
-  CanaryCheck,
   CategoryRollup,
-  ConfigGroup,
   MarketCategory,
   MarketRow,
   SettlementRow,
@@ -27,6 +25,13 @@ interface SilkroadPrice {
   capturedAt?: string;
 }
 
+interface ResolutionResultEntry {
+  payout?: number;
+  provider_status?: string;
+  home?: { score?: number; team_id?: number };
+  away?: { score?: number; team_id?: number };
+}
+
 interface SilkroadMarket {
   id: number;
   questionId?: number;
@@ -45,49 +50,23 @@ interface SilkroadMarket {
   openPrice?: SilkroadPrice;
   closePrice?: SilkroadPrice;
   feeTerms?: {
-    feeCategory?: string;
     takerFeeBps?: number;
-    makerRebatePpm?: number;
-  };
-  bookParameters?: {
-    tickStep?: number;
-    takerDelayFloorMs?: number;
   };
   resolutionSource?: {
     provider?: string;
     team_id?: number;
     game_id?: number;
   };
-  resolutionMetadata?: {
-    result?: {
-      hold?: string;
-      payout?: number;
-      provider_status?: string;
-      home?: { score?: number; team_id?: number };
-      away?: { score?: number; team_id?: number };
-    };
-    [key: string]:
-      | {
-          hold?: string;
-          payout?: number;
-          provider_status?: string;
-          home?: { score?: number; team_id?: number };
-          away?: { score?: number; team_id?: number };
-        }
-      | undefined;
-  };
+  resolutionMetadata?: Record<string, ResolutionResultEntry | undefined>;
 }
 
 interface FeedCard {
   market_id: string;
   state: string;
   market_slug?: string;
-  shard?: number;
-  trading_mode?: string;
   tick_size?: number;
   fee_rate_bps?: number;
   fee_exponent?: number;
-  taker_delay_ms?: number;
 }
 
 interface FeedBookRaw {
@@ -168,20 +147,19 @@ async function fetchVenueSummary(): Promise<VenueSummary> {
         `${TRADE_BASE}/v1/status`,
         6_000,
       ).catch(() => null),
-      fetchJson<{ server_time_ms?: string | number; time_ms?: string | number; ts?: number }>(
+      fetchJson<{ server_time?: number; serverTime?: number; timestamp?: number }>(
         `${TRADE_BASE}/v1/time`,
         6_000,
       ).catch(() => null),
     ]);
     const latencyMs = Math.round(performance.now() - started);
-    const statusStr = statusRes?.status ?? (statusRes ? "ok" : "degraded");
-    const rawTime = timeRes?.server_time_ms ?? timeRes?.time_ms ?? timeRes?.ts ?? null;
-    const serverTimeMs = rawTime !== null ? Number(rawTime) : null;
+    const status = statusRes?.status ?? (timeRes ? "ok" : "degraded");
+    const serverTimeMs =
+      timeRes?.server_time ?? timeRes?.serverTime ?? timeRes?.timestamp ?? null;
     const paused = Boolean(statusRes?.paused || statusRes?.trading_enabled === false);
-
     return {
-      status: statusStr,
-      healthy: !paused && statusStr !== "degraded",
+      status,
+      healthy: status.toLowerCase() === "ok" || status.toLowerCase() === "healthy",
       serverTimeMs,
       latencyMs,
       paused,
@@ -197,77 +175,86 @@ async function fetchVenueSummary(): Promise<VenueSummary> {
   }
 }
 
-async function fetchFeedCards(
-  marketIds: string[],
-): Promise<{ cards: Map<string, FeedCard>; unproven: string[] }> {
+async function fetchFeedCards(marketIds: string[]): Promise<Map<string, FeedCard>> {
   const cards = new Map<string, FeedCard>();
-  const unproven: string[] = [];
-  const chunks: string[][] = [];
-  for (let i = 0; i < marketIds.length; i += 50) {
-    chunks.push(marketIds.slice(i, i + 50));
+  const batchSize = 50; // verified feed.tiny.xyz/v1/markets limit
+  const batches: string[][] = [];
+  for (let i = 0; i < marketIds.length; i += batchSize) {
+    batches.push(marketIds.slice(i, i + batchSize));
   }
 
   const results = await Promise.all(
-    chunks.map((chunk) =>
-      fetchJson<{ data?: FeedCard[]; unproven?: string[] }>(
-        `${FEED_BASE}/v1/markets?market_id=${chunk.join(",")}`,
-      ).catch(() => ({ data: [], unproven: [] })),
-    ),
+    batches.map(async (batch) => {
+      const qs = batch.map((id) => `market_id=${encodeURIComponent(id)}`).join("&");
+      return fetchJson<{ markets?: FeedCard[] }>(`${FEED_BASE}/v1/markets?${qs}`).catch(() => ({
+        markets: [],
+      }));
+    }),
   );
 
   for (const r of results) {
-    for (const c of r.data ?? []) {
+    for (const c of r.markets ?? []) {
       cards.set(c.market_id.toLowerCase(), c);
     }
-    if (r.unproven) unproven.push(...r.unproven);
   }
-
-  return { cards, unproven };
+  return cards;
 }
 
 async function fetchFeedBooks(marketIds: string[]): Promise<Map<string, FeedBookRaw>> {
   const books = new Map<string, FeedBookRaw>();
-  const chunks: string[][] = [];
-  for (let i = 0; i < marketIds.length; i += 10) {
-    chunks.push(marketIds.slice(i, i + 10));
+  const batchSize = 10; // verified feed.tiny.xyz/v1/books limit
+  const batches: string[][] = [];
+  for (let i = 0; i < marketIds.length; i += batchSize) {
+    batches.push(marketIds.slice(i, i + batchSize));
   }
 
-  // Run chunks in parallel with modest concurrency
-  const results = await Promise.all(
-    chunks.map((chunk) =>
-      fetchJson<{ data?: FeedBookRaw[] }>(
-        `${FEED_BASE}/v1/books?market_id=${chunk.join(",")}`,
-      ).catch(() => ({ data: [] })),
-    ),
-  );
-
-  for (const r of results) {
-    for (const b of r.data ?? []) {
-      books.set(b.market_id.toLowerCase(), b);
+  const concurrency = 6;
+  for (let i = 0; i < batches.length; i += concurrency) {
+    const slice = batches.slice(i, i + concurrency);
+    const chunkRes = await Promise.all(
+      slice.map(async (batch) => {
+        const qs = batch.map((id) => `market_id=${encodeURIComponent(id)}`).join("&");
+        return fetchJson<{ books?: FeedBookRaw[] }>(`${FEED_BASE}/v1/books?${qs}`).catch(() => ({
+          books: [],
+        }));
+      }),
+    );
+    for (const r of chunkRes) {
+      for (const b of r.books ?? []) {
+        books.set(b.market_id.toLowerCase(), b);
+      }
     }
   }
-
   return books;
 }
 
 function normalizeLevels(
   raw: Array<{ price: number; size: string; orders: number }> | undefined,
-  sortDir: "asc" | "desc",
+  dir: "asc" | "desc",
 ): BookLevel[] {
   if (!raw || raw.length === 0) return [];
-  const parsed: BookLevel[] = [];
-  for (const item of raw) {
-    const shares = Number(item.size) / 1_000_000;
-    if (shares > 0 && item.price > 0 && item.price < 1_000_000) {
-      parsed.push({
-        pricePpm: item.price,
-        shares,
-        orders: item.orders,
-      });
-    }
+  const levels: BookLevel[] = [];
+  for (const r of raw) {
+    const shares = Number(r.size) / 1e6;
+    if (!Number.isFinite(shares) || shares <= 0) continue;
+    levels.push({ pricePpm: r.price, shares, orders: r.orders });
   }
-  parsed.sort((a, b) => (sortDir === "asc" ? a.pricePpm - b.pricePpm : b.pricePpm - a.pricePpm));
-  return parsed;
+  levels.sort((a, b) => (dir === "asc" ? a.pricePpm - b.pricePpm : b.pricePpm - a.pricePpm));
+  return levels;
+}
+
+function compareExactPrice(a: SilkroadPrice, b: SilkroadPrice): number {
+  const mA = BigInt(a.mantissa);
+  const mB = BigInt(b.mantissa);
+  if (a.exponent === b.exponent) {
+    return mA === mB ? 0 : mA > mB ? 1 : -1;
+  }
+  if (a.exponent > b.exponent) {
+    const scaledA = mA * 10n ** BigInt(a.exponent - b.exponent);
+    return scaledA === mB ? 0 : scaledA > mB ? 1 : -1;
+  }
+  const scaledB = mB * 10n ** BigInt(b.exponent - a.exponent);
+  return mA === scaledB ? 0 : mA > scaledB ? 1 : -1;
 }
 
 function verifySettlement(m: SilkroadMarket): {
@@ -278,25 +265,16 @@ function verifySettlement(m: SilkroadMarket): {
   scoreSummary: string | null;
 } {
   const payout = m.payout ?? 0;
-  const isTie = payout > 0 && payout < 1_000_000;
+  const isTie = payout === 500_000;
 
-  // Price-based markets (crypto / oil)
   if (m.openPrice && m.closePrice) {
-    const op = m.openPrice;
-    const cp = m.closePrice;
-    let cmp = 0;
-    if (op.exponent === cp.exponent) {
-      const om = BigInt(op.mantissa);
-      const cm = BigInt(cp.mantissa);
-      cmp = cm > om ? 1 : cm < om ? -1 : 0;
-    } else {
-      const ov = Number(op.value);
-      const cv = Number(cp.value);
-      cmp = cv > ov ? 1 : cv < ov ? -1 : 0;
-    }
-    const ovNum = Number(op.value);
-    const cvNum = Number(cp.value);
-    const moveBps = ovNum > 0 ? ((cvNum - ovNum) / ovNum) * 10_000 : null;
+    const cmp = compareExactPrice(m.closePrice, m.openPrice);
+    const oNum = Number(m.openPrice.value);
+    const cNum = Number(m.closePrice.value);
+    const moveBps =
+      Number.isFinite(oNum) && Number.isFinite(cNum) && oNum > 0
+        ? Number((((cNum - oNum) / oNum) * 10_000).toFixed(2))
+        : null;
 
     const expectedPayout = cmp > 0 ? 1_000_000 : cmp < 0 ? 0 : 500_000;
     const verified = payout === expectedPayout;
@@ -309,10 +287,15 @@ function verifySettlement(m: SilkroadMarket): {
     return { verified, moveBps, outcomeLabel, isTie, scoreSummary: null };
   }
 
-  // Sports markets — pick the highest-numbered result entry (e.g. result.2 after a score_inconsistent hold)
+  // Sports markets — read highest-numbered finalized result entry and align score to yesLabel vs noLabel
   const metaEntries = m.resolutionMetadata
     ? Object.entries(m.resolutionMetadata)
-        .filter(([k, v]) => (k === "result" || k.startsWith("result.")) && v?.home?.score !== undefined && v?.away?.score !== undefined)
+        .filter(
+          ([k, v]) =>
+            (k === "result" || k.startsWith("result.")) &&
+            v?.home?.score !== undefined &&
+            v?.away?.score !== undefined,
+        )
         .sort(([a], [b]) => {
           const na = a === "result" ? 1 : Number(a.split(".")[1] ?? 0);
           const nb = b === "result" ? 1 : Number(b.split(".")[1] ?? 0);
@@ -363,15 +346,80 @@ function verifySettlement(m: SilkroadMarket): {
   return { verified: true, moveBps: null, outcomeLabel, isTie, scoreSummary: null };
 }
 
+function formatMarketTitle(m: SilkroadMarket, seriesLabel: string): string {
+  const raw = m.title ?? m.slug;
+  const upDownMatch = raw.match(
+    /^Will\s+([A-Za-z0-9]+)\s+go up from\s+.*?(\d{2}:\d{2})\s+UTC\s+to\s+.*?(\d{2}:\d{2})\s+UTC\??$/i,
+  );
+  if (upDownMatch) {
+    return `${upDownMatch[1]} Up/Down · ${upDownMatch[2]}–${upDownMatch[3]} UTC`;
+  }
+  const sportsMatch = raw.match(/^Will\s+(.+?)\s+beat\s+(.+?)\??$/i);
+  if (sportsMatch) {
+    return `${sportsMatch[1]} vs ${sportsMatch[2]}`;
+  }
+  return raw || seriesLabel;
+}
+
+function buildSettlementRow(m: SilkroadMarket): SettlementRow {
+  const { category, seriesLabel } = classifyMarket(m.slug);
+  const v = verifySettlement(m);
+  let resolutionDelaySec: number | null = null;
+  if (m.plannedTradingEnd && m.onchainResolvedAt) {
+    const d = (Date.parse(m.onchainResolvedAt) - Date.parse(m.plannedTradingEnd)) / 1000;
+    if (Number.isFinite(d) && d >= -10 && d < 86_400) {
+      resolutionDelaySec = Number(d.toFixed(1));
+    }
+  }
+  return {
+    slug: m.slug,
+    title: formatMarketTitle(m, seriesLabel),
+    category,
+    seriesLabel,
+    onchainMarketId: m.onchainMarketId ?? "",
+    openPrice: m.openPrice?.value ?? null,
+    closePrice: m.closePrice?.value ?? null,
+    moveBps: v.moveBps,
+    payoutPpm: m.payout ?? 0,
+    outcomeLabel: v.outcomeLabel,
+    isTie: v.isTie,
+    resolutionDelaySec,
+    onchainResolvedAt: m.onchainResolvedAt ?? null,
+    plannedTradingEnd: m.plannedTradingEnd ?? null,
+    verified: v.verified,
+    scoreSummary: v.scoreSummary,
+  };
+}
+
+function mergeSettlements(
+  recentRaw: SilkroadMarket[],
+  sportsRaw: SilkroadMarket[],
+): SettlementRow[] {
+  const byResolvedDesc = (a: SettlementRow, b: SettlementRow) => {
+    const ta = a.onchainResolvedAt ? Date.parse(a.onchainResolvedAt) : 0;
+    const tb = b.onchainResolvedAt ? Date.parse(b.onchainResolvedAt) : 0;
+    return tb - ta;
+  };
+
+  const recentRows = recentRaw.map(buildSettlementRow).sort(byResolvedDesc).slice(0, 48);
+  const seen = new Set(recentRows.map((r) => r.slug));
+
+  const sportsRows = sportsRaw
+    .map(buildSettlementRow)
+    .filter((r) => !seen.has(r.slug))
+    .sort(byResolvedDesc)
+    .slice(0, 16);
+
+  return [...recentRows, ...sportsRows].sort(byResolvedDesc);
+}
+
 async function buildFreshSnapshot(): Promise<TinyScopeSnapshot> {
   const t0 = performance.now();
-  const nowMs = Date.now();
 
-  // Stage 1: Fetch Silkroad catalog (TRADING, APPROVED, recent SETTLED) + venue status in parallel
-  const [tradingMarkets, approvedMarkets, recentSettledRaw, nbaSettledRaw, nhlSettledRaw, venue] =
+  // Stage 1: Fetch Silkroad catalog (TRADING, recent SETTLED) + venue status in parallel
+  const [tradingMarkets, recentSettledRaw, nbaSettledRaw, nhlSettledRaw, venue] =
     await Promise.all([
       fetchSilkroadMarkets("MARKET_STATUS_TRADING", 4),
-      fetchSilkroadMarkets("MARKET_STATUS_APPROVED", 2),
       fetchSilkroadMarkets("MARKET_STATUS_SETTLED", 1),
       fetchSilkroadMarkets("MARKET_STATUS_SETTLED", 5, "seriesId=100033").catch(() => []),
       fetchSilkroadMarkets("MARKET_STATUS_SETTLED", 5, "seriesId=100036").catch(() => []),
@@ -382,20 +430,14 @@ async function buildFreshSnapshot(): Promise<TinyScopeSnapshot> {
     .map((m) => m.onchainMarketId)
     .filter((id): id is string => Boolean(id));
 
-  // Stage 2: Fetch Feed cards, Feed full orderbooks, and Monad Multicall3 on-chain state in parallel
-  const [feedCardsRes, feedBooks, onchainRaw] = await Promise.all([
+  // Stage 2: Fetch Feed cards, Feed orderbooks, and Monad Multicall3 on-chain state in parallel
+  const [feedCards, feedBooks, onchainRaw] = await Promise.all([
     fetchFeedCards(marketIds),
     fetchFeedBooks(marketIds),
     fetchMonadOnChainState(marketIds),
   ]);
 
-  const { cards: feedCards, unproven } = feedCardsRes;
-
-  // Build enriched market rows
   const markets: MarketRow[] = [];
-  let missingInFeedCount = 0;
-  let nonNormalStateCount = 0;
-  let crossedBookCount = 0;
 
   for (const m of tradingMarkets) {
     if (!m.onchainMarketId) continue;
@@ -403,13 +445,6 @@ async function buildFreshSnapshot(): Promise<TinyScopeSnapshot> {
     const card = feedCards.get(midLower);
     const book = feedBooks.get(midLower);
     const { category, seriesLabel } = classifyMarket(m.slug);
-
-    if (!card) missingInFeedCount++;
-    const state = card?.state ?? "missing";
-    const tradingMode = card?.trading_mode ?? "unknown";
-    if (card && (state !== "open" || tradingMode !== "normal")) {
-      nonNormalStateCount++;
-    }
 
     const bids = normalizeLevels(book?.bids, "desc");
     const asks = normalizeLevels(book?.asks, "asc");
@@ -422,8 +457,6 @@ async function buildFreshSnapshot(): Promise<TinyScopeSnapshot> {
       bestBidPpm !== null && bestAskPpm !== null
         ? Number(((bestAskPpm - bestBidPpm) / 10_000).toFixed(2))
         : null;
-    const crossed = bestBidPpm !== null && bestAskPpm !== null && bestBidPpm >= bestAskPpm;
-    if (crossed) crossedBookCount++;
 
     const topBidUsd = bids[0] ? (bids[0].shares * bids[0].pricePpm) / 1_000_000 : 0;
     const topAskUsd = asks[0] ? (asks[0].shares * asks[0].pricePpm) / 1_000_000 : 0;
@@ -461,16 +494,10 @@ async function buildFreshSnapshot(): Promise<TinyScopeSnapshot> {
       plannedTradingStart: m.plannedTradingStart ?? null,
       plannedTradingEnd: m.plannedTradingEnd ?? null,
       openPrice: m.openPrice?.value ?? null,
-      state,
-      tradingMode,
-      takerDelayMs: card?.taker_delay_ms ?? null,
-      takerDelayFloorMs: m.bookParameters?.takerDelayFloorMs ?? 0,
+      state: card?.state ?? "open",
       feeRateBps,
       feeExponent,
-      makerRebatePpm: m.feeTerms?.makerRebatePpm ?? null,
       tickSizePpm: card?.tick_size ?? null,
-      feeCategory: m.feeTerms?.feeCategory ?? (category === "oil" ? "commodities" : "unknown"),
-      shard: card?.shard ?? null,
       bestBidPpm,
       bestAskPpm,
       midPpm,
@@ -485,19 +512,18 @@ async function buildFreshSnapshot(): Promise<TinyScopeSnapshot> {
       impactBuy10Cents: sim10?.fullyFilled && sim10.slippageCents !== null ? sim10.slippageCents : null,
       impactBuy50Cents: sim50?.fullyFilled && sim50.slippageCents !== null ? sim50.slippageCents : null,
       impactBuy100Cents: sim100?.fullyFilled && sim100.slippageCents !== null ? sim100.slippageCents : null,
-      crossed,
       openInterestUsd,
       bids: bids.slice(0, 8),
       asks: asks.slice(0, 8),
     });
   }
 
-  // Sort default markets: highest OI first, then active quoted spreads, then slug
+  // Sort default markets: highest OI first, then deepest book, then slug
   markets.sort((a, b) => {
     if (b.openInterestUsd !== a.openInterestUsd) return b.openInterestUsd - a.openInterestUsd;
-    const aQuoted = a.spreadCents !== null ? 1 : 0;
-    const bQuoted = b.spreadCents !== null ? 1 : 0;
-    if (bQuoted !== aQuoted) return bQuoted - aQuoted;
+    const depthDiff =
+      b.totalBidDepthUsd + b.totalAskDepthUsd - (a.totalBidDepthUsd + a.totalAskDepthUsd);
+    if (depthDiff !== 0) return depthDiff;
     return a.slug.localeCompare(b.slug);
   });
 
@@ -530,170 +556,8 @@ async function buildFreshSnapshot(): Promise<TinyScopeSnapshot> {
     });
   }
 
-  // Config & Delay Matrix grouping
-  const groupMap = new Map<
-    string,
-    {
-      groupLabel: string;
-      feeCategory: string;
-      takerDelayMs: number | null;
-      takerDelayFloorMs: number;
-      feeRateBps: number | null;
-      feeExponent: number;
-      makerRebatePpm: number | null;
-      tickSizePpm: number | null;
-      markets: MarketRow[];
-    }
-  >();
-
-  for (const m of markets) {
-    const groupLabel =
-      m.category === "nba"
-        ? "NBA"
-        : m.category === "nhl"
-          ? "NHL"
-          : m.category === "nfl"
-            ? "NFL"
-            : m.category === "oil"
-              ? "Oil (2m / 15m / 1h)"
-              : m.category.startsWith("crypto-")
-                ? `Crypto ${m.category.replace("crypto-", "")}`
-                : "Other";
-
-    const key = [
-      groupLabel,
-      m.takerDelayMs ?? "null",
-      m.takerDelayFloorMs,
-      m.feeRateBps ?? "null",
-      m.feeExponent,
-      m.makerRebatePpm ?? "null",
-      m.tickSizePpm ?? "null",
-    ].join("|");
-
-    const existing = groupMap.get(key);
-    if (existing) {
-      existing.markets.push(m);
-    } else {
-      groupMap.set(key, {
-        groupLabel,
-        feeCategory: m.feeCategory,
-        takerDelayMs: m.takerDelayMs,
-        takerDelayFloorMs: m.takerDelayFloorMs,
-        feeRateBps: m.feeRateBps,
-        feeExponent: m.feeExponent,
-        makerRebatePpm: m.makerRebatePpm,
-        tickSizePpm: m.tickSizePpm,
-        markets: [m],
-      });
-    }
-  }
-
-  // Detect label groups that have multiple distinct takerDelayMs configs
-  const delaysByLabel = new Map<string, Set<number | null>>();
-  for (const g of groupMap.values()) {
-    const set = delaysByLabel.get(g.groupLabel) ?? new Set<number | null>();
-    set.add(g.takerDelayMs);
-    delaysByLabel.set(g.groupLabel, set);
-  }
-
-  const configGroups: ConfigGroup[] = Array.from(groupMap.entries())
-    .map(([key, g]) => {
-      const spreads = g.markets
-        .map((m) => m.spreadCents)
-        .filter((x): x is number => x !== null && x > 0);
-      const avgSpread =
-        spreads.length > 0 ? spreads.reduce((a, b) => a + b, 0) / spreads.length : null;
-      return {
-        key,
-        groupLabel: g.groupLabel,
-        feeCategory: g.feeCategory,
-        takerDelayMs: g.takerDelayMs,
-        takerDelayFloorMs: g.takerDelayFloorMs,
-        feeRateBps: g.feeRateBps,
-        feeExponent: g.feeExponent,
-        makerRebatePpm: g.makerRebatePpm,
-        tickSizePpm: g.tickSizePpm,
-        marketCount: g.markets.length,
-        totalOiUsd: g.markets.reduce((s, m) => s + m.openInterestUsd, 0),
-        avgSpreadCents: avgSpread,
-        sampleSlugs: g.markets.slice(0, 3).map((m) => m.slug),
-        hasDelaySplit: (delaysByLabel.get(g.groupLabel)?.size ?? 0) > 1,
-      };
-    })
-    .sort((a, b) => a.groupLabel.localeCompare(b.groupLabel) || (a.takerDelayMs ?? 0) - (b.takerDelayMs ?? 0));
-
-function formatMarketTitle(m: SilkroadMarket, seriesLabel: string): string {
-  const raw = m.title ?? m.slug;
-  // Turn verbose "Will BTC go up from Dec 30, 2026, 00:02 UTC to Dec 30, 2026, 00:04 UTC?"
-  // into crisp "BTC Up/Down · 00:02–00:04 UTC"
-  const upDownMatch = raw.match(
-    /^Will\s+([A-Za-z0-9]+)\s+go up from\s+.*?(\d{2}:\d{2})\s+UTC\s+to\s+.*?(\d{2}:\d{2})\s+UTC\??$/i,
-  );
-  if (upDownMatch) {
-    return `${upDownMatch[1]} Up/Down · ${upDownMatch[2]}–${upDownMatch[3]} UTC`;
-  }
-  // Turn "Will Memphis Grizzlies beat San Antonio Spurs?" into "Memphis Grizzlies vs San Antonio Spurs"
-  const sportsMatch = raw.match(/^Will\s+(.+?)\s+beat\s+(.+?)\??$/i);
-  if (sportsMatch) {
-    return `${sportsMatch[1]} vs ${sportsMatch[2]}`;
-  }
-  return raw || seriesLabel;
-}
-
-function buildSettlementRow(m: SilkroadMarket): SettlementRow {
-  const { category, seriesLabel } = classifyMarket(m.slug);
-  const v = verifySettlement(m);
-  let resolutionDelaySec: number | null = null;
-  if (m.plannedTradingEnd && m.onchainResolvedAt) {
-    const d = (Date.parse(m.onchainResolvedAt) - Date.parse(m.plannedTradingEnd)) / 1000;
-    if (Number.isFinite(d) && d >= -10 && d < 86_400) {
-      resolutionDelaySec = Number(d.toFixed(1));
-    }
-  }
-  return {
-    slug: m.slug,
-    title: formatMarketTitle(m, seriesLabel),
-    category,
-    seriesLabel,
-    onchainMarketId: m.onchainMarketId ?? "",
-    openPrice: m.openPrice?.value ?? null,
-    closePrice: m.closePrice?.value ?? null,
-    moveBps: v.moveBps,
-    payoutPpm: m.payout ?? 0,
-    outcomeLabel: v.outcomeLabel,
-    isTie: v.isTie,
-    resolutionDelaySec,
-    onchainResolvedAt: m.onchainResolvedAt ?? null,
-    plannedTradingEnd: m.plannedTradingEnd ?? null,
-    verified: v.verified,
-    scoreSummary: v.scoreSummary,
-    hadHold: Boolean(m.resolutionMetadata?.result?.hold),
-  };
-}
-
-function mergeSettlements(
-  recentRaw: SilkroadMarket[],
-  sportsRaw: SilkroadMarket[],
-): SettlementRow[] {
-  const byResolvedDesc = (a: SettlementRow, b: SettlementRow) => {
-    const ta = a.onchainResolvedAt ? Date.parse(a.onchainResolvedAt) : 0;
-    const tb = b.onchainResolvedAt ? Date.parse(b.onchainResolvedAt) : 0;
-    return tb - ta;
-  };
-
-  const recentRows = recentRaw.map(buildSettlementRow).sort(byResolvedDesc).slice(0, 48);
-  const seen = new Set(recentRows.map((r) => r.slug));
-
-  const sportsRows = sportsRaw
-    .map(buildSettlementRow)
-    .filter((r) => !seen.has(r.slug))
-    .sort(byResolvedDesc)
-    .slice(0, 16);
-
-  return [...recentRows, ...sportsRows].sort(byResolvedDesc);
-}
-
   const settlements = mergeSettlements(recentSettledRaw, [...nbaSettledRaw, ...nhlSettledRaw]);
+  const verifiedSettlements = settlements.filter((s) => s.verified).length;
 
   // Totals & on-chain solvency reconciliation
   const totalTradingOiUsd = markets.reduce((s, m) => s + m.openInterestUsd, 0);
@@ -708,118 +572,14 @@ function mergeSettlements(
     .map((m) => m.spreadCents)
     .filter((x): x is number => x !== null && x > 0);
   const cryptoResDelays = settlements
-    .filter((s) => s.resolutionDelaySec !== null && s.category !== "nba" && s.category !== "nhl" && s.category !== "nfl")
+    .filter(
+      (s) =>
+        s.resolutionDelaySec !== null &&
+        s.category !== "nba" &&
+        s.category !== "nhl" &&
+        s.category !== "nfl",
+    )
     .map((s) => s.resolutionDelaySec as number);
-
-  // Orphaned APPROVED markets check
-  const orphanedApproved = approvedMarkets.filter(
-    (m) => m.plannedTradingStart && Date.parse(m.plannedTradingStart) < nowMs - 5 * 60_000,
-  );
-
-  // Sports delay uniformity canary
-  const sportsMarkets = markets.filter(
-    (m) => m.category === "nba" || m.category === "nhl" || m.category === "nfl",
-  );
-  const sportsDelayCounts = new Map<number, number>();
-  for (const sm of sportsMarkets) {
-    if (sm.takerDelayMs !== null) {
-      sportsDelayCounts.set(sm.takerDelayMs, (sportsDelayCounts.get(sm.takerDelayMs) ?? 0) + 1);
-    }
-  }
-  const sportsDelayEntries = Array.from(sportsDelayCounts.entries()).sort((a, b) => a[0] - b[0]);
-
-  const unverifiedSettlements = settlements.filter((s) => !s.verified);
-
-  // Automated Canary Checks
-  const canaries: CanaryCheck[] = [
-    {
-      id: "vault_solvency",
-      label: "CollateralVault Solvency",
-      severity: !solvent ? "alert" : Math.abs(solvencyDeltaUsd) > 5 ? "warn" : "ok",
-      summary:
-        Math.abs(solvencyDeltaUsd) < 0.01
-          ? "Exact 1:1 Match ($0.00 delta)"
-          : solvent
-            ? `+$${solvencyDeltaUsd.toFixed(2)} Vault Surplus`
-            : `-$${Math.abs(solvencyDeltaUsd).toFixed(2)} Deficit`,
-      detail: `Vault holds $${onchainRaw.vaultUsdcUsd.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDC against $${totalTradingOiUsd.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} locked OI across ${markets.length} open markets (Monad block #${onchainRaw.blockNumber.toLocaleString("en-US")}).`,
-    },
-    {
-      id: "sports_delay_uniformity",
-      label: "Sports Taker-Delay Parity",
-      severity:
-        sportsDelayEntries.length > 1
-          ? "warn"
-          : sportsDelayEntries.some(([ms]) => ms < 150)
-            ? "warn"
-            : "ok",
-      summary:
-        sportsDelayEntries.length === 0
-          ? "No open sports markets"
-          : sportsDelayEntries.length === 1
-            ? `Uniform ${sportsDelayEntries[0][0]}ms (${sportsDelayEntries[0][1]} markets)`
-            : `Split: ${sportsDelayEntries.map(([ms, cnt]) => `${cnt} @ ${ms}ms`).join(" vs ")}`,
-      detail:
-        sportsDelayEntries.length > 1
-          ? `Active sports markets are running two different taker delays (${sportsDelayEntries.map(([ms, cnt]) => `${cnt} at ${ms}ms`).join(", ")}). Older pre-rollout slates remain on legacy delay settings.`
-          : "All active sports markets share a uniform taker_delay_ms setting on feed.tiny.xyz.",
-    },
-    {
-      id: "crossed_books",
-      label: "Orderbook Integrity",
-      severity: crossedBookCount > 0 ? "alert" : "ok",
-      summary:
-        crossedBookCount === 0
-          ? `0 Crossed Books (${markets.filter((m) => m.spreadCents !== null).length} quoted)`
-          : `${crossedBookCount} Crossed Book${crossedBookCount === 1 ? "" : "s"}`,
-      detail:
-        crossedBookCount === 0
-          ? "Every quoted book on feed.tiny.xyz satisfies strict best_bid < best_ask with clean depth."
-          : "One or more open books reported best_bid >= best_ask.",
-    },
-    {
-      id: "feed_catalog_parity",
-      label: "Silkroad ↔ Feed Parity",
-      severity:
-        missingInFeedCount > 0 || unproven.length > 0
-          ? "alert"
-          : nonNormalStateCount > 0
-            ? "warn"
-            : "ok",
-      summary:
-        missingInFeedCount === 0 && unproven.length === 0 && nonNormalStateCount === 0
-          ? `${markets.length}/${markets.length} Synced`
-          : `${missingInFeedCount} missing · ${unproven.length} unproven · ${nonNormalStateCount} non-normal`,
-      detail:
-        "Verifies every Silkroad MARKET_STATUS_TRADING market exists as open/normal on feed.tiny.xyz.",
-    },
-    {
-      id: "settlement_integrity",
-      label: "Oracle Settlement Audit",
-      severity: unverifiedSettlements.length > 0 ? "alert" : "ok",
-      summary:
-        unverifiedSettlements.length === 0
-          ? `${settlements.length}/${settlements.length} Verified`
-          : `${unverifiedSettlements.length} Payout Mismatch`,
-      detail: `Re-computed exact integer openPrice vs closePrice (and sports final scores) against on-chain payout across the last ${settlements.length} settled markets.`,
-    },
-    {
-      id: "orphaned_approved",
-      label: "Catalog Lifecycle Hygiene",
-      severity: orphanedApproved.length > 0 ? "warn" : "ok",
-      summary:
-        orphanedApproved.length === 0
-          ? "0 Stale Approved Markets"
-          : `${orphanedApproved.length} Orphaned Approved Markets`,
-      detail:
-        orphanedApproved.length > 0
-          ? `${orphanedApproved.length} markets remain in MARKET_STATUS_APPROVED past plannedTradingStart (e.g. ${orphanedApproved.slice(0, 2).map((m) => m.slug).join(", ")}).`
-          : "All approved markets have valid future start windows.",
-    },
-  ];
-
-  const canaryAlertCount = canaries.filter((c) => c.severity === "alert").length;
-  const canaryWarnCount = canaries.filter((c) => c.severity === "warn").length;
 
   return {
     generatedAt: new Date().toISOString(),
@@ -833,14 +593,11 @@ function mergeSettlements(
       vaultAddress: CONTRACTS.VAULT,
       registryAddress: CONTRACTS.REGISTRY,
       usdcAddress: CONTRACTS.USDC,
-      feeRecipientAddress: onchainRaw.feeRecipientAddress,
-      ownerAddress: onchainRaw.ownerAddress,
       paused: onchainRaw.paused,
       vaultUsdcUsd: onchainRaw.vaultUsdcUsd,
       totalTradingOiUsd,
       solvencyDeltaUsd,
       solvent,
-      cumulativeFeesUsd: onchainRaw.cumulativeFeesUsd,
     },
     totals: {
       openMarkets: markets.length,
@@ -849,14 +606,11 @@ function mergeSettlements(
       totalBookDepthUsd,
       medianSpreadCents: median(allSpreads),
       medianResolutionSec: median(cryptoResDelays),
-      orphanedApprovedCount: orphanedApproved.length,
-      canaryAlertCount,
-      canaryWarnCount,
+      verifiedSettlements,
+      totalSettlements: settlements.length,
     },
     categoryRollups,
     markets,
-    configGroups,
-    canaries,
     settlements,
   };
 }
