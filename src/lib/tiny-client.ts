@@ -147,19 +147,20 @@ async function fetchVenueSummary(): Promise<VenueSummary> {
         `${TRADE_BASE}/v1/status`,
         6_000,
       ).catch(() => null),
-      fetchJson<{ server_time?: number; serverTime?: number; timestamp?: number }>(
+      fetchJson<{ server_time_ms?: string | number; time_ms?: string | number; ts?: number }>(
         `${TRADE_BASE}/v1/time`,
         6_000,
       ).catch(() => null),
     ]);
     const latencyMs = Math.round(performance.now() - started);
-    const status = statusRes?.status ?? (timeRes ? "ok" : "degraded");
-    const serverTimeMs =
-      timeRes?.server_time ?? timeRes?.serverTime ?? timeRes?.timestamp ?? null;
+    const statusStr = statusRes?.status ?? (statusRes ? "ok" : "degraded");
+    const rawTime = timeRes?.server_time_ms ?? timeRes?.time_ms ?? timeRes?.ts ?? null;
+    const serverTimeMs = rawTime !== null ? Number(rawTime) : null;
     const paused = Boolean(statusRes?.paused || statusRes?.trading_enabled === false);
+
     return {
-      status,
-      healthy: status.toLowerCase() === "ok" || status.toLowerCase() === "healthy",
+      status: statusStr,
+      healthy: !paused && statusStr !== "degraded",
       serverTimeMs,
       latencyMs,
       paused,
@@ -177,23 +178,21 @@ async function fetchVenueSummary(): Promise<VenueSummary> {
 
 async function fetchFeedCards(marketIds: string[]): Promise<Map<string, FeedCard>> {
   const cards = new Map<string, FeedCard>();
-  const batchSize = 50; // verified feed.tiny.xyz/v1/markets limit
-  const batches: string[][] = [];
-  for (let i = 0; i < marketIds.length; i += batchSize) {
-    batches.push(marketIds.slice(i, i + batchSize));
+  const chunks: string[][] = [];
+  for (let i = 0; i < marketIds.length; i += 50) {
+    chunks.push(marketIds.slice(i, i + 50));
   }
 
   const results = await Promise.all(
-    batches.map(async (batch) => {
-      const qs = batch.map((id) => `market_id=${encodeURIComponent(id)}`).join("&");
-      return fetchJson<{ markets?: FeedCard[] }>(`${FEED_BASE}/v1/markets?${qs}`).catch(() => ({
-        markets: [],
-      }));
-    }),
+    chunks.map((chunk) =>
+      fetchJson<{ data?: FeedCard[] }>(
+        `${FEED_BASE}/v1/markets?market_id=${chunk.join(",")}`,
+      ).catch(() => ({ data: [] })),
+    ),
   );
 
   for (const r of results) {
-    for (const c of r.markets ?? []) {
+    for (const c of r.data ?? []) {
       cards.set(c.market_id.toLowerCase(), c);
     }
   }
@@ -202,27 +201,22 @@ async function fetchFeedCards(marketIds: string[]): Promise<Map<string, FeedCard
 
 async function fetchFeedBooks(marketIds: string[]): Promise<Map<string, FeedBookRaw>> {
   const books = new Map<string, FeedBookRaw>();
-  const batchSize = 10; // verified feed.tiny.xyz/v1/books limit
-  const batches: string[][] = [];
-  for (let i = 0; i < marketIds.length; i += batchSize) {
-    batches.push(marketIds.slice(i, i + batchSize));
+  const chunks: string[][] = [];
+  for (let i = 0; i < marketIds.length; i += 10) {
+    chunks.push(marketIds.slice(i, i + 10));
   }
 
-  const concurrency = 6;
-  for (let i = 0; i < batches.length; i += concurrency) {
-    const slice = batches.slice(i, i + concurrency);
-    const chunkRes = await Promise.all(
-      slice.map(async (batch) => {
-        const qs = batch.map((id) => `market_id=${encodeURIComponent(id)}`).join("&");
-        return fetchJson<{ books?: FeedBookRaw[] }>(`${FEED_BASE}/v1/books?${qs}`).catch(() => ({
-          books: [],
-        }));
-      }),
-    );
-    for (const r of chunkRes) {
-      for (const b of r.books ?? []) {
-        books.set(b.market_id.toLowerCase(), b);
-      }
+  const results = await Promise.all(
+    chunks.map((chunk) =>
+      fetchJson<{ data?: FeedBookRaw[] }>(
+        `${FEED_BASE}/v1/books?market_id=${chunk.join(",")}`,
+      ).catch(() => ({ data: [] })),
+    ),
+  );
+
+  for (const r of results) {
+    for (const b of r.data ?? []) {
+      books.set(b.market_id.toLowerCase(), b);
     }
   }
   return books;
