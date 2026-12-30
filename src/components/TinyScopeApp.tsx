@@ -9,6 +9,7 @@ import {
   fmtCompactUsd,
   fmtPriceValue,
   fmtRelTime,
+  fmtSignedUsd,
   fmtUsd,
 } from "./Formatters";
 
@@ -595,8 +596,7 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
                 {snapshot.onchain.solvent ? "100% Backed" : "Check Vault"}
               </div>
               <div className="ts-stat-sub mono">
-                Monad Vault · {snapshot.onchain.solvencyDeltaUsd >= 0 ? "+" : ""}
-                {fmtUsd(snapshot.onchain.solvencyDeltaUsd, 2)} delta
+                Monad Vault · {fmtSignedUsd(snapshot.onchain.solvencyDeltaUsd, 2)} delta
               </div>
             </div>
           </section>
@@ -683,7 +683,7 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
                           <th className="ts-num">Spread</th>
                           <th className="ts-num">$50 Impact</th>
                           <th className="ts-num">Book Depth</th>
-                          <th className="ts-num">Open Interest</th>
+                          <th className="ts-num">OI</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -991,8 +991,7 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
                         <strong
                           className={`mono ${snapshot.onchain.solvent ? "ts-pos" : "ts-neg"}`}
                         >
-                          {snapshot.onchain.solvencyDeltaUsd >= 0 ? "+" : ""}
-                          {fmtUsd(snapshot.onchain.solvencyDeltaUsd, 6)}
+                          {fmtSignedUsd(snapshot.onchain.solvencyDeltaUsd, 6)}
                         </strong>
                       </div>
                     </div>

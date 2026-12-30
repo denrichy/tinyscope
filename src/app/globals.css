@@ -58,10 +58,10 @@
   --radius-control: 11px;
   --radius-pill: 9999px;
 
-  --sidebar-width: 240px;
+  --sidebar-width: 224px;
 
-  --font-sans: var(--font-sans, "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif);
-  --font-mono: var(--font-mono, "JetBrains Mono", ui-monospace, SFMono-Regular, monospace);
+  --font-sans: var(--font-dm-sans), "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: var(--font-jb-mono), "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
 :root[data-theme="dark"] {
@@ -125,7 +125,7 @@ body {
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  overflow-x: hidden;
+  overflow-x: clip;
   transition: background-color 0.2s ease, color 0.2s ease;
 }
 
@@ -436,15 +436,15 @@ select {
 .ts-workspace {
   flex: 1;
   min-width: 0;
-  padding: 28px 36px 56px;
+  padding: 26px 28px 56px;
 }
 
 .ts-workspace-inner {
-  max-width: 1360px;
+  max-width: 1400px;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 22px;
+  gap: 20px;
 }
 
 /* Editorial Hero Header */
@@ -671,8 +671,8 @@ select {
 
 .ts-split {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 368px;
-  gap: 18px;
+  grid-template-columns: minmax(0, 1fr) 346px;
+  gap: 16px;
   align-items: start;
 }
 
@@ -689,7 +689,7 @@ select {
 }
 
 .ts-card-head {
-  padding: 16px 20px;
+  padding: 15px 18px;
   border-bottom: 1px solid var(--border-subtle);
   display: flex;
   align-items: center;
@@ -726,8 +726,8 @@ select {
 }
 
 .ts-table thead th {
-  padding: 11px 16px;
-  font-size: 11px;
+  padding: 10px 10px;
+  font-size: 10.5px;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -738,27 +738,27 @@ select {
 }
 
 .ts-table thead th:first-child {
-  padding-left: 20px;
+  padding-left: 18px;
 }
 
 .ts-table thead th:last-child {
-  padding-right: 20px;
+  padding-right: 18px;
 }
 
 .ts-table tbody td {
-  padding: 13px 16px;
+  padding: 12px 10px;
   border-bottom: 1px solid var(--border-subtle);
   vertical-align: middle;
   white-space: nowrap;
-  font-size: 13px;
+  font-size: 12.5px;
 }
 
 .ts-table tbody td:first-child {
-  padding-left: 20px;
+  padding-left: 18px;
 }
 
 .ts-table tbody td:last-child {
-  padding-right: 20px;
+  padding-right: 18px;
 }
 
 .ts-table tbody tr:last-child td {
@@ -790,7 +790,7 @@ select {
   display: flex;
   flex-direction: column;
   gap: 3px;
-  max-width: 300px;
+  max-width: 235px;
 }
 
 .ts-market-top {

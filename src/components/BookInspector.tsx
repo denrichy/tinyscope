@@ -122,7 +122,7 @@ export function BookInspector({ market, onClose }: BookInspectorProps) {
             className="ts-copy-btn mono"
             title={market.onchainMarketId}
           >
-            {copied ? "Copied!" : shortHex(market.onchainMarketId, 5, 4)}
+            {copied ? "Copied!" : shortHex(market.onchainMarketId, 4, 3)}
           </button>
         </div>
       </div>

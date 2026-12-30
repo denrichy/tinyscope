@@ -1,7 +1,25 @@
 export function fmtUsd(n: number, decimals = 2): string {
+  const eps = 10 ** -(decimals + 1);
+  const clean = Math.abs(n) < eps ? 0 : n;
+  const sign = clean < 0 ? "-" : "";
   return (
+    sign +
     "$" +
-    n.toLocaleString("en-US", {
+    Math.abs(clean).toLocaleString("en-US", {
+      minimumFractionDigits: decimals,
+      maximumFractionDigits: decimals,
+    })
+  );
+}
+
+export function fmtSignedUsd(n: number, decimals = 2): string {
+  const eps = 10 ** -(decimals + 1);
+  const clean = Math.abs(n) < eps ? 0 : n;
+  const sign = clean < 0 ? "-" : "+";
+  return (
+    sign +
+    "$" +
+    Math.abs(clean).toLocaleString("en-US", {
       minimumFractionDigits: decimals,
       maximumFractionDigits: decimals,
     })
@@ -10,7 +28,7 @@ export function fmtUsd(n: number, decimals = 2): string {
 
 export function fmtCompactUsd(n: number): string {
   if (n >= 1_000_000) return `$${(n / 1_000_000).toFixed(2)}M`;
-  if (n >= 10_000) return `$${(n / 1_000).toFixed(1)}k`;
+  if (n >= 1_000) return `$${(n / 1_000).toFixed(1)}k`;
   return fmtUsd(n, 2);
 }
 
