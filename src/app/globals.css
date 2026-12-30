@@ -703,6 +703,7 @@ select {
   border-bottom: 1px solid var(--border);
   white-space: nowrap;
   background: var(--surface);
+  text-align: left;
 }
 
 .ts-table thead th:first-child {
@@ -719,6 +720,7 @@ select {
   vertical-align: middle;
   white-space: nowrap;
   font-size: 13px;
+  text-align: left;
 }
 
 .ts-table tbody td:first-child {
@@ -750,8 +752,35 @@ select {
   box-shadow: inset 3px 0 0 var(--ink);
 }
 
-.ts-num {
+.ts-num,
+.ts-table thead th.ts-num,
+.ts-table tbody td.ts-num {
   text-align: right;
+}
+
+.ts-center,
+.ts-table thead th.ts-center,
+.ts-table tbody td.ts-center {
+  text-align: center;
+}
+
+.ts-quote-pair {
+  display: inline-grid;
+  grid-template-columns: 48px 14px 48px;
+  align-items: center;
+  justify-items: center;
+}
+
+.ts-quote-bid {
+  justify-self: end;
+}
+
+.ts-quote-sep {
+  justify-self: center;
+}
+
+.ts-quote-ask {
+  justify-self: start;
 }
 
 .ts-market-cell {
@@ -825,13 +854,15 @@ select {
   border-radius: var(--radius-pill);
   background: var(--surface-subtle);
   overflow: hidden;
+  display: flex;
+  justify-content: flex-end;
 }
 
 .ts-depth-fill {
   height: 100%;
   border-radius: var(--radius-pill);
   background: var(--ink);
-  opacity: 0.28;
+  opacity: 0.3;
 }
 
 .ts-inspect-cue {

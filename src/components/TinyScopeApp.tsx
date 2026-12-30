@@ -547,12 +547,12 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
                     <thead>
                       <tr>
                         <th>Market</th>
-                        <th className="ts-num">Bid / Ask</th>
-                        <th className="ts-num">Spread</th>
+                        <th className="ts-center">Bid / Ask</th>
+                        <th className="ts-center">Spread</th>
                         <th className="ts-num">$50 Impact</th>
                         <th className="ts-num">Book Depth</th>
                         <th className="ts-num">On-Chain OI</th>
-                        <th className="ts-num">Action</th>
+                        <th className="ts-center">Action</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -598,13 +598,19 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
                                 </div>
                               </td>
 
-                              <td className="ts-num mono">
-                                <span className="ts-pos">{fmtCentsFromPpm(m.bestBidPpm)}</span>
-                                <span className="ts-muted"> / </span>
-                                <span className="ts-neg">{fmtCentsFromPpm(m.bestAskPpm)}</span>
+                              <td className="ts-center mono">
+                                <span className="ts-quote-pair">
+                                  <span className="ts-pos ts-quote-bid">
+                                    {fmtCentsFromPpm(m.bestBidPpm)}
+                                  </span>
+                                  <span className="ts-muted ts-quote-sep">/</span>
+                                  <span className="ts-neg ts-quote-ask">
+                                    {fmtCentsFromPpm(m.bestAskPpm)}
+                                  </span>
+                                </span>
                               </td>
 
-                              <td className="ts-num mono">
+                              <td className="ts-center mono">
                                 {m.spreadCents !== null ? (
                                   <span
                                     className={`ts-badge ${
@@ -654,7 +660,7 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
                                 )}
                               </td>
 
-                              <td className="ts-num">
+                              <td className="ts-center">
                                 <span className="ts-inspect-cue">Simulate ›</span>
                               </td>
                             </tr>
@@ -706,11 +712,11 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
                     <thead>
                       <tr>
                         <th>Market</th>
-                        <th className="ts-num">Open → Close / Score</th>
+                        <th className="ts-center">Open → Close / Score</th>
                         <th className="ts-num">Move</th>
-                        <th>Outcome</th>
+                        <th className="ts-center">Outcome</th>
                         <th className="ts-num">Finality</th>
-                        <th>Audit</th>
+                        <th className="ts-center">Audit</th>
                         <th className="ts-num">Resolved</th>
                       </tr>
                     </thead>
@@ -736,7 +742,7 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
                               </div>
                             </td>
 
-                            <td className="ts-num mono">
+                            <td className="ts-center mono">
                               {s.openPrice && s.closePrice ? (
                                 <>
                                   {fmtPriceValue(s.openPrice)}
@@ -765,7 +771,7 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
                               )}
                             </td>
 
-                            <td>
+                            <td className="ts-center">
                               <span
                                 className={`ts-badge ${
                                   s.isTie
@@ -783,7 +789,7 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
                               {s.resolutionDelaySec !== null ? `${s.resolutionDelaySec}s` : "—"}
                             </td>
 
-                            <td>
+                            <td className="ts-center">
                               <span
                                 className={`ts-badge ${
                                   s.verified ? "ts-badge-ok" : "ts-badge-alert"
@@ -924,7 +930,7 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
                         <th>Contract</th>
                         <th>Address</th>
                         <th>Purpose</th>
-                        <th className="ts-num">Copy</th>
+                        <th className="ts-center">Copy</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -965,7 +971,7 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
                             </a>
                           </td>
                           <td className="ts-muted">{desc}</td>
-                          <td className="ts-num">
+                          <td className="ts-center">
                             <button
                               type="button"
                               className="ts-mini-btn mono"
