@@ -444,6 +444,143 @@ select {
 }
 
 /* ==========================================================================
+   Halftone WebGL Media Banner with Progressive Bottom Blur + Ambient Glow
+   ========================================================================== */
+
+.ts-media-wrap {
+  position: relative;
+  z-index: 1;
+}
+
+.ts-media-underblur {
+  position: absolute;
+  left: 28px;
+  right: 28px;
+  bottom: -14px;
+  height: 52px;
+  border-radius: 50%;
+  background: radial-gradient(
+    ellipse at 32% 50%,
+    rgba(56, 155, 245, 0.36) 0%,
+    rgba(245, 218, 184, 0.28) 48%,
+    rgba(28, 216, 122, 0.22) 82%,
+    transparent 100%
+  );
+  filter: blur(22px);
+  opacity: 0.72;
+  pointer-events: none;
+  z-index: 0;
+}
+
+:root[data-theme="dark"] .ts-media-underblur {
+  opacity: 0.45;
+  filter: blur(26px);
+}
+
+.ts-media-card {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 214px;
+  border-radius: 24px;
+  overflow: hidden;
+  background: #040406;
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-card);
+  isolation: isolate;
+}
+
+.ts-media-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.ts-media-blur-layer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 112px;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  mask-image: linear-gradient(to top, rgba(0, 0, 0, 1) 38%, rgba(0, 0, 0, 0) 100%);
+  -webkit-mask-image: linear-gradient(to top, rgba(0, 0, 0, 1) 38%, rgba(0, 0, 0, 0) 100%);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.ts-media-scrim {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 124px;
+  background: linear-gradient(
+    to top,
+    rgba(4, 4, 7, 0.84) 0%,
+    rgba(4, 4, 7, 0.46) 54%,
+    rgba(4, 4, 7, 0) 100%
+  );
+  pointer-events: none;
+  z-index: 2;
+}
+
+.ts-media-caption {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 3;
+  padding: 16px 22px 18px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.ts-media-caption-left {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.ts-media-eyebrow {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.68);
+}
+
+.ts-media-desc {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  line-height: 1.4;
+  color: rgba(255, 255, 255, 0.94);
+  max-width: 660px;
+}
+
+.ts-media-pill {
+  flex-shrink: 0;
+  padding: 5px 11px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  font-size: 11px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.88);
+  white-space: nowrap;
+}
+
+/* ==========================================================================
    Bento Metric Cards (4 Columns Desktop, 2x2 Compact Grid on Mobile)
    ========================================================================== */
 
@@ -1648,6 +1785,35 @@ select {
   }
 
   /* Compact 2x2 Bento stat cards so Markets appear on first viewport! */
+  .ts-media-card {
+    height: 176px;
+    border-radius: 20px;
+  }
+
+  .ts-media-underblur {
+    left: 16px;
+    right: 16px;
+    bottom: -10px;
+    height: 38px;
+  }
+
+  .ts-media-caption {
+    padding: 13px 15px 14px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .ts-media-desc {
+    font-size: 12.5px;
+    line-height: 1.35;
+  }
+
+  .ts-media-pill {
+    font-size: 10.5px;
+    padding: 3px 9px;
+  }
+
   .ts-bento-grid {
     gap: 10px;
   }

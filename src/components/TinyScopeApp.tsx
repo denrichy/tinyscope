@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { MarketCategory, MarketRow, TinyScopeSnapshot } from "@/lib/types";
 import { BookInspector } from "./BookInspector";
+import { HalftoneHeroCard } from "./HalftoneHeroCard";
 import {
   fmtCents,
   fmtCentsFromPpm,
@@ -22,18 +23,30 @@ type SortKey = "oi" | "depth" | "spread-asc" | "spread-desc" | "closing";
 type SettlementFilter = "all" | "crypto" | "oil" | "sports" | "ties";
 type ThemeMode = "light" | "dark";
 
-const HERO_COPY: Record<ActiveTab, { title: string; subtitle: string }> = {
+const HERO_COPY: Record<
+  ActiveTab,
+  { title: string; subtitle: string; eyebrow: string; bannerDesc: string }
+> = {
   liquidity: {
     title: "Live market liquidity.",
     subtitle: "Real-time orderbooks, spreads, and fee-adjusted impact across Tiny Exchange.",
+    eyebrow: "TINYSCOPE · PUBLIC MICROSTRUCTURE",
+    bannerDesc:
+      "Read-only orderbook depth, exact Tiny taker-fee sweep math, and live Monad reserves across every open market.",
   },
   settlements: {
     title: "Verified oracle settlements.",
     subtitle: "Every recent outcome recomputed from raw oracle prices and official final scores.",
+    eyebrow: "TINYSCOPE · ORACLE VERIFICATION",
+    bannerDesc:
+      "Independent integer open/close price & official sports box-score verification against on-chain settlement payouts.",
   },
   onchain: {
     title: "On-chain proof of reserves.",
     subtitle: "Atomic Monad Mainnet CollateralVault reconciliation via Multicall3.",
+    eyebrow: "TINYSCOPE · MONAD MAINNET (CHAIN 143)",
+    bannerDesc:
+      "Every open dollar of collateral reconciled live against USDC held inside Tiny's CollateralVault contract.",
   },
 };
 
@@ -374,6 +387,20 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
               </button>
             </div>
           </section>
+
+          {/* Halftone WebGL Shader Media Card with Bottom Frosted Blur */}
+          <HalftoneHeroCard
+            mood={activeTab}
+            eyebrow={hero.eyebrow}
+            description={hero.bannerDesc}
+            metaRight={
+              activeTab === "liquidity"
+                ? `${snapshot.totals.openMarkets} live markets · Monad`
+                : activeTab === "settlements"
+                  ? `${snapshot.totals.verifiedSettlements}/${snapshot.totals.totalSettlements} verified`
+                  : `Block #${snapshot.onchain.blockNumber.toLocaleString("en-US")}`
+            }
+          />
 
           {/* 4 Bento Metric Cards (4x1 Desktop, Compact 2x2 Mobile) */}
           <section className="ts-bento-grid" aria-label="Exchange summary">
