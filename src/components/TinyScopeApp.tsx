@@ -392,7 +392,7 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
 
             <div className="ts-stat-card">
               <div className="ts-stat-top">
-                <span className="ts-stat-label">Median Spread</span>
+                <span className="ts-stat-label">Spread</span>
                 {tightestSpread !== null ? (
                   <span className="ts-badge ts-badge-ok mono">
                     Min {tightestSpread.toFixed(1)}¢
@@ -404,7 +404,7 @@ export function TinyScopeApp({ initialSnapshot }: TinyScopeAppProps) {
                   ? `${snapshot.totals.medianSpreadCents.toFixed(1)}¢`
                   : "—"}
               </div>
-              <div className="ts-stat-sub">Crypto · Oil · Sports</div>
+              <div className="ts-stat-sub">Median · Crypto, Oil, Sports</div>
             </div>
 
             <div className="ts-stat-card">
