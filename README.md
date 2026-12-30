@@ -1,5 +1,7 @@
 # TinyScope
 
+**Live Dashboard:** [https://tinyscope.vercel.app](https://tinyscope.vercel.app)
+
 **Live Public Exchange Analytics, Orderbook Microstructure, Automated Canaries & On-Chain Monad Solvency for [Tiny Exchange](https://app.tiny.xyz).**
 
 TinyScope is a lightweight, 100% read-only community analytics terminal built strictly on Tiny Exchange's public APIs and public Monad Mainnet state — requiring zero API keys, zero private credentials, and zero gated endpoints.
